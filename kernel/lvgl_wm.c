@@ -222,6 +222,52 @@ int lvgl_wm_set_focus(lvgl_wm_t *wm, int id) {
     return prev;
 }
 
+/* Windows are kept in z-order, so the last visible entry is the top one.
+ * Ozzie Desktop's win_minimize() uses the same "focus the next visible
+ * window" rule; keep it here so the taskbar and focus never disagree. */
+static int top_visible_id_excluding(const lvgl_wm_t *wm, int exclude) {
+    int i;
+    if (!wm) return 0;
+    for (i = wm->count - 1; i >= 0; i--) {
+        const lvgl_wm_window_t *win = &wm->windows[i];
+        if (win->visible && win->id > 0 && win->id != exclude)
+            return win->id;
+    }
+    return 0;
+}
+
+int lvgl_wm_minimize(lvgl_wm_t *wm, int id) {
+    lvgl_wm_window_t *win = lvgl_wm_find_window(wm, id);
+    int next;
+    if (!win || !win->visible) return 0;
+
+    next = (wm->focused_id == id) ? top_visible_id_excluding(wm, id) : 0;
+    win->visible = 0;
+    win->focused = 0;
+    if (win->obj) lv_obj_add_flag(win->obj, LV_OBJ_FLAG_HIDDEN);
+    if (wm->focused_id == id) wm->focused_id = 0;
+    if (next) (void)lvgl_wm_set_focus(wm, next);
+    return 1;
+}
+
+int lvgl_wm_restore(lvgl_wm_t *wm, int id) {
+    lvgl_wm_window_t *win = lvgl_wm_find_window(wm, id);
+    if (!win) return 0;
+    if (!win->visible) {
+        win->visible = 1;
+        if (win->obj) lv_obj_clear_flag(win->obj, LV_OBJ_FLAG_HIDDEN);
+    }
+    (void)lvgl_wm_set_focus(wm, id);
+    return 1;
+}
+
+int lvgl_wm_toggle_minimize(lvgl_wm_t *wm, int id) {
+    lvgl_wm_window_t *win = lvgl_wm_find_window(wm, id);
+    if (!win) return 0;
+    if (win->visible && wm->focused_id == id) return lvgl_wm_minimize(wm, id);
+    return lvgl_wm_restore(wm, id);
+}
+
 int lvgl_wm_window_count(lvgl_wm_t *wm) {
     return wm ? wm->count : 0;
 }

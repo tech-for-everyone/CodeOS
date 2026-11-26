@@ -8,7 +8,9 @@ works — not a bajillion distros, one approachable system.
 **Internal Codename:** Andromeda
 ## Features
 
-- **x86_64 kernel** (experimental ARM64 path) with Limine / Multiboot2 boot
+- **x86_64 kernel** with Limine / Multiboot2 boot, plus an experimental ARM64
+  path for QEMU `virt` and a Raspberry Pi `kernel8.img` (Zero 2 W, Pi 3/4/5
+  DTB profiles)
 - **Desktop GUI** — menubar, dock, launcher, windows, OpenWeb browser panel
 - **ArkUI/ACE** — an in-tree declarative UI runtime in `arkui/` is built as
   `/bin/ace-layout`, laid out and painted through CodeOS's window bridge, and
@@ -113,6 +115,14 @@ Root `Makefile` shortcuts:
 ./run.sh -a arm64 -z     # Zircon mobile demo instead of CodeOS
 ./run.sh -m 1G -c 8      # override memory and CPU count
 ./run.sh -s              # skip the rebuild, boot the existing image
+```
+
+Raspberry Pi builds are separate from the QEMU `virt` image:
+
+```sh
+make -C kernel arm64-rpi       # codeos-1-kernel-rpi.flat.bin (kernel8.img)
+make -C kernel arm64-rpi-run   # QEMU raspi3b, serial console
+make -C kernel rpi-check       # host-side FDT / Pi detection checks
 ```
 
 ### Linux applications

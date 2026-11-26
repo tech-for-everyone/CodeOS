@@ -54,3 +54,64 @@ globals, 45,686 checks, 0 failures on the fixed `memcpy`; 2,088 failures all
 The desktop #GP is a *separate, codegen-sensitive* fault that was isolated by
 replacing `kernel/cxx_support.o`'s compiler from `clang++` to `$(HOST_GCC)`
 while keeping `CXX := clang++` globally.
+
+## Scheduler slot reclamation and PMM range clamping
+- `sched_create_thread_prio()` now calls `reap_zombies()` **before** testing
+  `thread_count >= THREAD_MAX`. `sched_exit()` leaves the exiting thread as
+  `THREAD_ZOMBIE` and only a later `sched_yield()` reaps it (and
+  `reap_zombies()` deliberately skips `current_thread`), so a create issued
+  immediately after an exit used to fail spuriously while a perfectly good
+  slot was still occupied by a zombie.
+- `pmm_free_pages()` rejects an out-of-range start page before clamping with
+  `total_page_count - start`. That subtraction underflowed for `start > total`;
+  the loop happened to terminate only because unsigned wraparound made the
+  bound land back on `total_page_count`. Explicit bounds now say what the code
+  means rather than relying on that accident.
+- `make pmm-check` (also invoked by `make check`) builds `tests/pmm_test.c`,
+  which includes the *real* `kernel/pmm.c` with only `kprintf`, the Limine
+  range query and `phys_base` stubbed. It checks contiguous multi-page
+  allocation, free/double-free accounting, out-of-range frees and the
+  stale-free-stack skip for large allocations, then does a freestanding
+  compile of `kernel/sched.c`. All paths stay inside `kernel/`.
+
+## Ozzie Desktop ↔ CodeOS UI exchange (2026-11-26)
+The `/home/codeosuser/MS-DOS/v4.0/src/DESKTOP` tree is Ozzie Desktop 4.00, a
+32-bit sibling OS with a preemptive window manager, taskbar and Start menu.
+This pass moved behaviour in both directions rather than creating a parallel
+shell inside CodeOS.
+
+- CodeOS gained `lvgl_wm_minimize()`, `lvgl_wm_restore()` and
+  `lvgl_wm_toggle_minimize()` in `kernel/lvgl_wm.{h,c}`. They are the Ozzie
+  `win_minimize()`/`win_restore()` rule: minimising the focused window hides
+  its LVGL object and focuses the topmost remaining visible window, so a
+  hidden window can never keep focus. Restore shows it and raises focus.
+- HyperDE's live bar now keeps minimized LVGL windows as dim, `_`-marked
+  pills (`kernel/kernel/hyperde/hyperde_shell.cpp`) instead of showing stale
+  focused styling. Taskbar hit-testing already returned those pills, so the
+  paint and click layout still agree. The HH:MM string is cached per minute,
+  as in Ozzie's `draw_taskbar()`.
+- The Qt shell source uses the same taskbar rule: clicking the active LVGL
+  pill minimizes it and hides the matching `QtAppWindow`; clicking a hidden
+  or background pill restores it (`qt_panels_manager.cpp`). The same applies
+  to X11 pills via `prs_minimize_client()` in `qt_panels_shell.cpp`. Ozzie's
+  `Ctrl+Esc` toggle and bare `Esc` dismiss are now handled in
+  `QtDesktopManager::eventFilter()` before the generic Escape-to-close path.
+  Qt panel objects are **not compiled in this checkout** (the three required
+  `libQt6{Core,Gui,Widgets}.a` archives are absent), so these two files are
+  source-verified only, not link/runtime-verified here.
+- Ozzie received the small portable half of CodeOS's HyperDE launcher: its
+  case-insensitive substring matcher (`hyperde_launcher.cpp`) is now
+  `menu_query_matches()` in `DESKTOP/kernel/desktop.c`. The Start menu has a
+  search row, type-to-filter, Backspace, Enter-to-launch-first-match, and
+  mouse clicks map through the filtered list. The menu grew by exactly the
+  search row's 22px, so `test.sh`'s OCR rows stay at their original y.
+- Verified: `make kernel`, `make check` and `make iso` pass from the CodeOS
+  root; `make -j2` in the Ozzie `DESKTOP` tree rebuilds `build/kernel.bin` and
+  `build/desktop.img` cleanly, and its `test.sh` now reports 20 passed, 0 failed,
+  including `start menu search / type-to-search filters apps`.
+- A CodeOS QEMU boot with the rebuilt ISO reached `root#` with zero
+  `PF at RIP`, `GP`, `PANIC` or `OWPANIC` lines. It did **not** reach
+  `Qt6 Desktop: run`: this checkout links the weak `qt6_panels_init()` stub
+  because the three Qt6 static archives are absent, so the Qt/HyperDE UI
+  changes remain source-verified only here. This is also why the framebuffer
+  screenshot has no window chrome to judge.

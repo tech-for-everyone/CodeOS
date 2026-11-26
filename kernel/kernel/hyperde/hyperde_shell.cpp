@@ -117,6 +117,11 @@ static int WS_CURv, WS_NUMv = 6;
 static uint64_t DRAWSv, LAST_MSv, LAST_MEMv, LAST_WMSIGv = (uint64_t)-1, LAST_XSIGv = (uint64_t)-1;
 static void *CM_WMv;
 static uint64_t cpu_last_total, cpu_last_busy;
+/* Ozzie Desktop caches the taskbar clock string; HyperDE only shows HH:MM,
+ * so a minute key is enough to avoid reformatting it every composite. */
+static int clock_cache_hour = -1, clock_cache_minute = -1;
+static uint8_t clock_cache[8];
+static size_t clock_cache_len;
 static int cpu_last_pct;
 
 static inline uint32_t blendc(uint32_t base, uint32_t g, uint32_t alpha) {
@@ -401,10 +406,20 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
             const LvglWindow *ww=(const LvglWindow*)lvgl_wm_window_at(CM_WMv,i); if(!ww) continue;
             size_t n=0; while(n<9 && ww->title[n]) n++;
             int64_t tw=(int64_t)n*10+12;
-            uint32_t ba = ww->focused ? 0x30 : 0x0C;
-            fill_rect(buf,stride,w,h,px,mid-10,px+tw,mid+10,ww->focused?PAL.accent:0x00FFFFFF,ba);
-            if(ww->focused) for(int64_t x=px;x<=px+tw;x++) hyperde_glass_px(buf,stride,w,h,x,mid-10,PAL.accent,0xAA);
-            hyperde_draw_text(buf,stride,w,h,px+6,mid-4,ww->title,n,ww->focused?PAL.text:PAL.sub,1,0xFF);
+            /* Keep minimized windows as dim pills, like Ozzie's taskbar, so
+             * a click restores them instead of being swallowed by the bar. */
+            int minimized = ww->visible ? 0 : 1;
+            uint32_t ba = minimized ? 0x08 : (ww->focused ? 0x30 : 0x0C);
+            uint32_t pill = minimized ? 0x00FFFFFF : (ww->focused ? PAL.accent : 0x00FFFFFF);
+            fill_rect(buf,stride,w,h,px,mid-10,px+tw,mid+10,pill,ba);
+            if(ww->focused && !minimized)
+                for(int64_t x=px;x<=px+tw;x++) hyperde_glass_px(buf,stride,w,h,x,mid-10,PAL.accent,0xAA);
+            hyperde_draw_text(buf,stride,w,h,px+6,mid-4,ww->title,n,
+                              minimized ? 0x00607080 : (ww->focused ? PAL.text : PAL.sub),1,0xFF);
+            if(minimized) {
+                uint8_t dash = '_';
+                hyperde_draw_text(buf,stride,w,h,px+tw-10,mid-4,&dash,1,0x00607080,1,0xFF);
+            }
             px += tw+8;
         }
     }
@@ -419,14 +434,22 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
         px += tw+8;
       }
     }
-    /* clock */
+    /* clock (Ozzie-style: keep the formatted string until the minute changes) */
     RtcTime now; rtc_read(&now);
-    uint8_t clk[16]; size_t cn=0;
-    cn+=fmt_int(now.hour,2,clk+cn,sizeof(clk)-cn); clk[cn++]=':';
-    cn+=fmt_int(now.minute,2,clk+cn,sizeof(clk)-cn);
+    if (now.hour != clock_cache_hour || now.minute != clock_cache_minute) {
+        clock_cache_hour = now.hour;
+        clock_cache_minute = now.minute;
+        clock_cache_len = 0;
+        clock_cache_len += fmt_int(now.hour,2,clock_cache+clock_cache_len,
+                                   sizeof(clock_cache)-clock_cache_len);
+        clock_cache[clock_cache_len++] = ':';
+        clock_cache_len += fmt_int(now.minute,2,clock_cache+clock_cache_len,
+                                   sizeof(clock_cache)-clock_cache_len);
+    }
+    size_t cn = clock_cache_len;
     int64_t cx = (int64_t)w/2 - (int64_t)cn*10;
     fill_rect(buf,stride,w,h,cx-10,mid-10,cx+(int64_t)cn*20+10,mid+10,PAL.accent,0x14);
-    hyperde_draw_text(buf,stride,w,h,cx,mid-8,clk,cn,PAL.text,2,0xFF);
+    hyperde_draw_text(buf,stride,w,h,cx,mid-8,clock_cache,cn,PAL.text,2,0xFF);
     /* stats right: compact segments */
     int cpu=cpu_percent(); int mem=hyperde_shell_mem_mb();
     uint8_t sb[40]; size_t sn=0;

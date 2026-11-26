@@ -1,0 +1,36 @@
+/* Minimal firmware-style DTB for Raspberry Pi 5.
+ *
+ * Pi 5 uses two-cell root addresses and a `ranges` tuple that maps the SoC's
+ * 32-bit peripheral addresses into the 0x10_7c000000 region.  This fixture
+ * pins that translation, the 9.216 MHz PL011 clock and the serial10 console.
+ * QEMU 11.x has no raspi5 machine, so this is a host-test fixture only. */
+/dts-v1/;
+
+/ {
+    compatible = "raspberrypi,5-model-b", "brcm,bcm2712";
+    model = "Raspberry Pi 5";
+    #address-cells = <2>;
+    #size-cells = <1>;
+
+    chosen {
+        stdout-path = "serial10:115200n8";
+    };
+
+    soc {
+        compatible = "simple-bus";
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges = <0x7c000000 0x10 0x7c000000 0x04000000>;
+
+        uart0: serial@7d001000 {
+            compatible = "arm,pl011", "arm,primecell";
+            reg = <0x7d001000 0x00000200>;
+            clock-frequency = <9216000>;
+        };
+
+        mailbox: mailbox@7c013880 {
+            compatible = "brcm,bcm2835-mbox";
+            reg = <0x7c013880 0x00000040>;
+        };
+    };
+};

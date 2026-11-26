@@ -28,15 +28,12 @@ static inline void invlpg_va(uint64_t virt) {
 }
 
 static void setup_fds(process_t *p) {
-    for (int i = 0; i < PROC_FD_MAX; i++) {
-        p->fds[i].used = 0;
-        p->fds[i].type = PROC_FD_NONE;
-        p->fds[i].inode = 0;
-        p->fds[i].pos = 0;
-        p->fds[i].flags = 0;
-        p->fds[i].pipe = 0;
+    /* memset is correct: all zero fields happen to equal the initial state
+     * (used=0, PROC_FD_NONE=0, inode=0, pos=0, flags=0, pipe=NULL).
+     * The only exception is file=-1, so fix that in a single pass. */
+    memset(p->fds, 0, sizeof(p->fds));
+    for (int i = 0; i < PROC_FD_MAX; i++)
         p->fds[i].file = -1;
-    }
 }
 
 static int find_proc_slot(void) {
@@ -58,24 +55,17 @@ int proc_create(const char *name, uint64_t entry, uint64_t stack_top,
     if (slot < 0) return -1;
 
     process_t *p = &proc_table[slot];
-    memset(p, 0, sizeof(process_t));
-    p->pid = next_pid++;
-    p->ppid = 0;
-    strncpy_safe(p->name, name, PROC_NAME_MAX);
-    p->state = PROC_READY;
-    p->entry = entry;
+    /* Zero the whole struct first; then fill in non-zero fields. */
+    memset(p, 0, sizeof(*p));
+    p->pid       = next_pid++;
+    p->state     = PROC_READY;
+    p->entry     = entry;
     p->stack_top = stack_top;
-    p->pml4 = vmm_current_pml4();
-    p->kernel_rsp = 0;
-    p->preempt_ticks = 0;
-    p->exit_status = 0;
-    p->brk = PROC_BRK_BASE;
+    p->pml4      = vmm_current_pml4();
+    p->brk       = PROC_BRK_BASE;
     p->mmap_base = PROC_MMAP_BASE;
-    p->parent = 0;
-    p->children = 0;
-    p->sibling = 0;
-    p->next = 0;
-    p->level = level;
+    p->level     = level;
+    strncpy_safe(p->name, name ? name : "(unnamed)", PROC_NAME_MAX);
     setup_fds(p);
 
     if (!current_process)
@@ -86,6 +76,7 @@ int proc_create(const char *name, uint64_t entry, uint64_t stack_top,
 
 int proc_create_level(const char *name, uint64_t entry, uint64_t stack_top,
                 proc_level_t level) {
+    /* Legacy alias kept for call sites that pre-date proc_create's level arg. */
     return proc_create(name, entry, stack_top, level);
 }
 
@@ -833,24 +824,28 @@ int pipe_create(int fd[2]) {
 /* Read from a pipe.
  *
  * A pipe read blocks while there is nothing to read and the pipe still has
- * a writer, and reports the end of the file when the last writer is gone.
- * Both halves matter to a shell: a reader that returned early would see
- * a truncated stream, and a reader that never returned would hang on a
- * program that has already exited.  The end of the file is therefore the
- * writer count reaching zero -- which is why a process has to close its
- * descriptors when it dies (see close_process_fds()). */
+ * a writer, and reports end-of-file when the last writer is gone.
+ * We copy contiguous spans from the circular buffer in one memcpy rather than
+ * one byte at a time, which matters when transferring large outputs (e.g. the
+ * shell's command output via pipeline). */
 int pipe_read(pipe_t *p, uint8_t *buf, int len) {
-    if (!p || !p->open) return 0;
+    if (!p || !p->open || len <= 0) return 0;
     int total = 0;
     while (total < len) {
-        if (p->rpos != p->wpos) {
-            buf[total++] = p->buf[p->rpos];
-            p->rpos = (p->rpos + 1) % PROC_PIPE_BUF;
+        int rpos = p->rpos, wpos = p->wpos;
+        if (rpos != wpos) {
+            /* How many contiguous bytes are available before wrap-around? */
+            int avail = (wpos > rpos) ? (wpos - rpos)
+                                      : (PROC_PIPE_BUF - rpos);
+            int want  = len - total;
+            int chunk = avail < want ? avail : want;
+            memcpy(buf + total, p->buf + rpos, (size_t)chunk);
+            p->rpos = (rpos + chunk) % PROC_PIPE_BUF;
+            total  += chunk;
             continue;
         }
-        /* Empty.  The last writer gone means the end of the file;
-         * otherwise wait for one, the way a pipe is supposed to. */
-        if (p->writers <= 0) break;
+        /* Buffer empty. */
+        if (p->writers <= 0) break;   /* EOF: last writer closed */
         sched_yield();
         if (!p->open) break;
     }
@@ -858,18 +853,27 @@ int pipe_read(pipe_t *p, uint8_t *buf, int len) {
 }
 
 int pipe_write(pipe_t *p, const uint8_t *buf, int len) {
-    if (!p || !p->open) return -1;
+    if (!p || !p->open || len <= 0) return -1;
     if (!p->readers) return -1;
     int total = 0;
     while (total < len) {
-        int next = (p->wpos + 1) % PROC_PIPE_BUF;
-        if (next == p->rpos) {
+        int wpos = p->wpos, rpos = p->rpos;
+        int next = (wpos + 1) % PROC_PIPE_BUF;
+        if (next == rpos) {
+            /* Buffer full — yield and retry. */
             sched_yield();
             if (!p->readers) return total;
             continue;
         }
-        p->buf[p->wpos] = buf[total++];
-        p->wpos = next;
+        /* How many contiguous free slots before wrap-around or the read cursor? */
+        int free_contig = (rpos > wpos) ? (rpos - wpos - 1)
+                                        : (PROC_PIPE_BUF - wpos - (rpos == 0 ? 1 : 0));
+        if (free_contig <= 0) free_contig = 1; /* at least the one slot we know is free */
+        int want  = len - total;
+        int chunk = free_contig < want ? free_contig : want;
+        memcpy(p->buf + wpos, buf + total, (size_t)chunk);
+        p->wpos  = (wpos + chunk) % PROC_PIPE_BUF;
+        total   += chunk;
     }
     return total;
 }

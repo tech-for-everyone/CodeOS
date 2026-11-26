@@ -144,8 +144,50 @@ printf '{"execute":"screendump","arguments":{"filename":"/tmp/codeos-arm64.ppm"}
 The kernel hardcodes the QEMU `virt` memory map: PL011 at `0x09000000`, PL031
 at `0x09010000`, fw_cfg at `0x09020000`, virtio-mmio at `0x0A000000`, ramfb
 framebuffer at `0x41000000` (1024x600), and PCIe ECAM at `0x4010000000`. It
-does **not** parse a device tree, so these addresses must match the emulated
-platform. See [HARDWARE.md](HARDWARE.md).
+passes the DTB from `x0` to `kernel_main()`, but the `virt` HAL does not use it
+to locate those devices, so the addresses must match the emulated machine.
+See [HARDWARE.md](HARDWARE.md).
+
+### Raspberry Pi machines (`kernel8.img`)
+
+The Pi build is a separate flat image loaded at `0x80000`; it is not an ELF and
+does not use the `virt` linker script or boot object:
+
+```sh
+make -C kernel arm64-rpi
+make -C kernel arm64-rpi-run       # raspi3b, serial stdio
+make -C kernel arm64-rpi4-run      # raspi4b, serial stdio
+```
+
+Manual equivalents (QEMU 11.x):
+
+```sh
+qemu-system-aarch64 -machine raspi3b -cpu cortex-a53 -m 1G \
+    -serial stdio -display none \
+    -dtb kernel/dts/raspi3b.dtb \
+    -kernel kernel/codeos-1-kernel-rpi.flat.bin
+
+qemu-system-aarch64 -machine raspi4b -cpu cortex-a72 -m 2G \
+    -serial stdio -display none \
+    -dtb kernel/dts/raspi4b.dtb \
+    -kernel kernel/codeos-1-kernel-rpi.flat.bin
+```
+
+QEMU's raspi machines do **not** make a DTB available to the guest —
+`-machine raspi3b,dumpdtb=...` reports "This machine doesn't have an FDT" — so
+`-dtb` must be passed explicitly. The checked-in blobs under `kernel/dts/`
+describe the same UART, mailbox and `ranges` layout as real firmware. The Pi
+entry stub receives control at EL2 with EL2's MMU off, then sets `HCR_EL2.RW`
+and returns to EL1 so the EL1 device mappings are live. On real hardware the
+firmware supplies the DTB in `x0`; copy the flat image to the boot partition
+as `kernel8.img` with `arm_64bit=1` and `enable_uart=1` in `config.txt`. Pi Zero
+2 W normally selects the aux mini UART (`serial1`), so use 115200 8N1. QEMU
+raspi machines have no VideoCore GPU, so the mailbox framebuffer probe fails
+and the guest stays serial-only there.
+
+`make -C kernel rpi-check` builds the checked-in DTBs with `dtc` and runs the
+real FDT/Pi discovery sources on the host; it is wired into the root
+`make check`. It skips gracefully when `dtc` is not installed.
 
 ## 3. VirtualBox
 
@@ -187,8 +229,11 @@ The domain boots from the ISO with a VNC display on `127.0.0.1`. Attach
 You did not attach `kernel/disk.img`. Add the `-drive ...` argument shown above.
 
 **ARM64 boot stops after a few serial lines**
-Check that you used `-machine virt`. The hardcoded device addresses are only
-valid for that machine type.
+Check that you used `-machine virt` with the default
+`codeos-1-kernel-arm64.flat.bin`. Its hardcoded device addresses are only
+valid for that machine type. To boot a raspi machine, use the separate
+`codeos-1-kernel-rpi.flat.bin` image plus an explicit `-dtb` (see above).
+QEMU raspi3b requires `-m 1G` and raspi4b requires `-m 2G`.
 
 **No virtio tablet/keyboard events**
 Use `arm64-run-input`, and make sure the build includes `arch/arm64/input.o`

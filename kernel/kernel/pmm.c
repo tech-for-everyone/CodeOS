@@ -277,7 +277,13 @@ void pmm_free_page(uint64_t vma) {
 void pmm_free_pages(uint64_t vma, size_t n) {
     if (!vma || n == 0) return;
     size_t start = addr_to_page(vma);
-    if (start + n > total_page_count) n = total_page_count - start;
+    /* Reject an out-of-range start before doing the clamping subtraction.
+     * `total_page_count - start` underflows when start is past the end; the
+     * loop happened to terminate only because the wrapping addition wrapped
+     * back to total_page_count, which is an accident of unsigned arithmetic,
+     * not a meaningful range. */
+    if (start >= total_page_count) return;
+    if (n > total_page_count - start) n = total_page_count - start;
     spin_lock(&pmm_lock);
     size_t freed = 0;
     for (size_t i = start; i < start + n; i++) {

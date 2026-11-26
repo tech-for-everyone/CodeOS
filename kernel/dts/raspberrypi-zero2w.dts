@@ -1,0 +1,41 @@
+/* Minimal firmware-style DTB for Raspberry Pi Zero 2 W.
+ *
+ * Unlike the QEMU raspi3b fixture, the real board's stdout-path normally
+ * points at serial1 (the BCM2835 aux mini UART).  Tests use this blob to
+ * pin console discovery and `ranges` translation on BCM2837. */
+/dts-v1/;
+
+/ {
+    compatible = "raspberrypi,model-zero-2-w", "brcm,bcm2837";
+    model = "Raspberry Pi Zero 2 W";
+    #address-cells = <1>;
+    #size-cells = <1>;
+
+    chosen {
+        stdout-path = "serial1:115200n8";
+    };
+
+    soc {
+        compatible = "simple-bus";
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges = <0x7e000000 0x3f000000 0x01000000>;
+
+        uart0: serial@7e201000 {
+            compatible = "arm,pl011", "arm,primecell";
+            reg = <0x7e201000 0x00000200>;
+            clock-frequency = <3000000>;
+        };
+
+        uart1: serial@7e215040 {
+            compatible = "brcm,bcm2835-aux-uart";
+            reg = <0x7e215040 0x00000040>;
+            clock-frequency = <250000000>;
+        };
+
+        mailbox: mailbox@7e00b880 {
+            compatible = "brcm,bcm2835-mbox";
+            reg = <0x7e00b880 0x00000040>;
+        };
+    };
+};

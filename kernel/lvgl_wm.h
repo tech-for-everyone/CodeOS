@@ -78,6 +78,13 @@ void lvgl_wm_sync_geometry(lvgl_wm_t *wm, int id, int x, int y, int w, int h);
 /* Raise focus to a window; returns its previous focused id. */
 int lvgl_wm_set_focus(lvgl_wm_t *wm, int id);
 
+/* Ozzie-style minimise/restore.  Minimising a focused window falls back to
+ * the topmost remaining visible window, so focus never points at a hidden
+ * window.  The toggle restores a hidden pill and minimises an active one. */
+int lvgl_wm_minimize(lvgl_wm_t *wm, int id);
+int lvgl_wm_restore(lvgl_wm_t *wm, int id);
+int lvgl_wm_toggle_minimize(lvgl_wm_t *wm, int id);
+
 /* Iteration */
 int lvgl_wm_window_count(lvgl_wm_t *wm);
 lvgl_wm_window_t *lvgl_wm_window_at(lvgl_wm_t *wm, int index);

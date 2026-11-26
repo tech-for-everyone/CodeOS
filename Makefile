@@ -62,6 +62,7 @@ check:
 	$(MAKE) ncvm-check
 	$(MAKE) vsnprintf-check
 	$(MAKE) device-check
+	$(MAKE) -C kernel rpi-check
 	$(MAKE) hid-parser-check
 	$(MAKE) xhci-trb-check
 	$(MAKE) rtl8139-rx-check

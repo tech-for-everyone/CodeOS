@@ -100,26 +100,35 @@ static void ready_queue_remove(thread_t *t) {
     int p = t->priority;
     if (p < 0) p = 0;
     if (p >= SCHED_PRIO_COUNT) p = SCHED_PRIO_COUNT - 1;
-    thread_t **cur = &ready_head[p];
-    while (*cur) {
-        if (*cur == t) {
-            *cur = t->ready_next;
+
+    /* Track the predecessor link so we can splice t out in O(n) but
+     * without a separate "find tail" walk when we remove the last node.
+     * We walk with a pointer-to-pointer; *prev always points to the node we
+     * are about to test, so updating *prev splices t out in one store. */
+    thread_t **prev = &ready_head[p];
+    while (*prev) {
+        if (*prev == t) {
+            *prev = t->ready_next;
+            /* If t was the tail, the new tail is the node whose
+             * ready_next we just nulled via *prev = t->ready_next.
+             * That node is *prev (now t->ready_next, i.e. NULL when t
+             * was last) or the last node of the remaining list when t was
+             * not last.  The simplest correct fix: only walk when needed. */
             if (ready_tail[p] == t) {
-                if (t->ready_next != 0) {
-                    /* t was not the last node: tail unchanged */
-                } else if (!ready_head[p]) {
-                    ready_tail[p] = 0;
+                if (!ready_head[p]) {
+                    /* List became empty. */
+                    ready_tail[p] = NULL;
                 } else {
-                    /* walk to the new last node */
+                    /* Find the new last node. */
                     thread_t *last = ready_head[p];
                     while (last->ready_next) last = last->ready_next;
                     ready_tail[p] = last;
                 }
             }
-            t->ready_next = 0;
+            t->ready_next = NULL;
             return;
         }
-        cur = &(*cur)->ready_next;
+        prev = &(*prev)->ready_next;
     }
 }
 
@@ -262,9 +271,13 @@ int sched_create_thread_proc(const char *name, void (*entry)(void),
 }
 
 int sched_create_thread_prio(const char *name, void (*entry)(void), int priority) {
-    if (thread_count >= THREAD_MAX) return -1;
-
+    /* Reclaim exited threads before testing capacity.  sched_exit() leaves the
+     * exiting thread as THREAD_ZOMBIE until a later sched_yield() reaps it
+     * (reap_zombies() deliberately skips current_thread), so checking
+     * thread_count first could reject a create while a perfectly good slot was
+     * still occupied by a zombie. */
     reap_zombies();
+    if (thread_count >= THREAD_MAX) return -1;
 
     int tid = next_tid++;
     thread_t *t = 0;

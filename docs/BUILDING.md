@@ -15,16 +15,20 @@ tools are detected rather than assumed.
 |---|---|---|
 | `x86_64` (default) | `make -C kernel all` | Full kernel, desktop, Rust/OpenWeb, Qt panels, ISO |
 | `arm64` / `aarch64` | `make -C kernel ARCH=arm64 all` | **CodeOS ARM64** early port: serial, ramfb, virtio input and a CodeOS shell. Add `ARM64_UI=zircon` for the standalone Zircon mobile demo. |
+| `arm64` / Raspberry Pi | `make -C kernel arm64-rpi` | Raw `kernel8.img` with DTB-based board/UART/mailbox discovery for Zero 2 W, Pi 3/4/5 profiles. Serial shell only; no USB input. |
 
 The ARM64 target is intentionally **much smaller** than the x86_64 one: no
 userspace, no Rust, no Qt, no filesystem. See [HARDWARE.md](HARDWARE.md) for
 the exact support matrix. It is the target to use on an aarch64 phone or on
-Apple Silicon when you want a bootable image quickly.
+Apple Silicon when you want a bootable image quickly. The Pi build needs
+`dtc` to generate the checked-in DTB fixtures used by QEMU and the host test.
 
 ## 2. Prerequisites by host OS
 
 Every host needs: `git`, `make`, `python3`, `clang`/`clang++`, and (for the
-x86_64 target) `cargo`. Prebuilt static archives ship in the tree, so you do
+x86_64 target) `cargo`. The Raspberry Pi DTB fixtures and `make rpi-check`
+also need `dtc` (`device-tree-compiler` on Debian/Ubuntu,
+`dtc` on Arch). Prebuilt static archives ship in the tree, so you do
 **not** normally need to rebuild Qt6, OpenSSL or SDL3.
 
 The ArkUI/ACE runtime is checked in under `arkui/` and builds as a normal
@@ -134,6 +138,9 @@ make -C kernel codeos-1.0.iso       # bootable Live ISO
 make -C kernel ARCH=arm64 all       # CodeOS ARM64 kernel ELF + flat binary
 make -C kernel ARCH=arm64 ARM64_UI=zircon all  # Zircon mobile demo instead
 make -C kernel ARCH=arm64 arm64-run-display   # boot it in QEMU with ramfb
+make -C kernel arm64-rpi            # Raspberry Pi kernel8.img
+make -C kernel arm64-rpi-run        # boot it in QEMU raspi3b
+make -C kernel rpi-check            # host FDT/Pi discovery test
 ```
 
 Artifacts:
@@ -144,6 +151,7 @@ Artifacts:
 | `kernel/codeos-1-kernel-arm64.bin` | CodeOS aarch64 kernel ELF |
 | `kernel/codeos-1-kernel-arm64.flat.bin` | raw CodeOS aarch64 image |
 | `kernel/codeos-1-kernel-arm64-zircon.bin` | Zircon ARM64 mobile-demo ELF (only with `ARM64_UI=zircon`) |
+| `kernel/codeos-1-kernel-rpi.flat.bin` | raw Raspberry Pi `kernel8.img` (copy as `kernel8.img` on the boot partition) |
 | `kernel/codeos-1.0.iso` | Limine Live ISO (x86_64) |
 | `kernel/disk.img` | populated ext2 data disk shipped on the ISO |
 

@@ -17,6 +17,8 @@
 #include "fb.h"
 #include "input.h"
 #include "codeos_ui.h"
+#include "platform.h"
+#include "rpi.h"
 #include "../kernel/types.h"
 #include "../kernel/kprintf.h"
 
@@ -24,14 +26,16 @@ extern uint8_t _kernel_start[];
 extern uint8_t _kernel_end[];
 
 void kernel_main(uint32_t magic __attribute__((unused)),
-                 void *mb_info __attribute__((unused))) {
+                 void *mb_info __attribute__((unused)), void *dtb) {
+    /* Select console backend / map board MMIO before the first kprintf. */
+    platform_early_init(dtb);
     serial_init();
     kprintf_set_serial(serial_putchar);
+    platform_log();
 
     kprintf("\n");
     kprintf("==================================\n");
     kprintf("  CodeOS 1.0 - ARM64\n");
-    kprintf("  QEMU virt (aarch64) - early port\n");
     kprintf("==================================\n\n");
 
     kprintf("Kernel image: 0x%016lx - 0x%016lx (%lu KB)\n",
@@ -39,23 +43,27 @@ void kernel_main(uint32_t magic __attribute__((unused)),
             ((uint64_t)_kernel_end - (uint64_t)_kernel_start) / 1024);
 
     rtc_init();
-    kprintf("timer: ARM generic timer ready (wall clock = %lu)\n",
-            (uint64_t)rtc_read_wallclock());
+    if (!rpi_available()) {
+        kprintf("timer: ARM generic timer ready (wall clock = %lu)\n",
+                (uint64_t)rtc_read_wallclock());
 
-    fw_cfg_init();
+        fw_cfg_init();
 
-    pci_init();
-    pci_scan();
-    kprintf("pci: %d device(s) found\n", pci_device_count());
+        pci_init();
+        pci_scan();
+        kprintf("pci: %d device(s) found\n", pci_device_count());
+    } else {
+        kprintf("timer: ARM generic timer ready (no PL031 on Raspberry Pi)\n");
+    }
 
     if (!display_init()) {
-        kprintf("display: no ramfb device; serial shell only\n");
+        kprintf("display: no framebuffer; serial shell only\n");
         codeos_ui_run();
     }
     kprintf("display: %lux%lu framebuffer ready\n",
             (uint64_t)fb_getwidth(), (uint64_t)fb_getheight());
 
-    input_init();
+    if (!rpi_available()) input_init();
 
     kprintf("ui: entering CodeOS ARM64 shell\n");
     codeos_ui_run();

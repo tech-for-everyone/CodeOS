@@ -21,6 +21,8 @@ void fb_setfg(uint32_t color);
 void fb_setbg(uint32_t color);
 uint32_t fb_getwidth(void);
 uint32_t fb_getheight(void);
+uint32_t fb_getpitch(void);
+uint64_t fb_getaddr(void);
 int  fb_get_rows(void);
 int  fb_get_cols(void);
 void fb_move_cursor(int row, int col);

@@ -771,6 +771,18 @@ bool QtDesktopManager::eventFilter(QObject *obj, QEvent *event) {
                 qApp->focusWidget() ? qApp->focusWidget()->metaObject()->className()
                                     : "none",
                 m_launcher && m_launcher->isVisible() ? 1 : 0);
+        /* Ozzie Desktop's Start-menu keys: Ctrl+Esc toggles, Esc dismisses.
+         * They must be claimed before the generic Escape-to-close path and
+         * before the launcher's own key forwarding. */
+        bool oz_ctrl = (ke->modifiers() & Qt::ControlModifier) != 0;
+        if (oz_ctrl && ke->key() == Qt::Key_Escape) {
+            toggleLauncher();
+            return true;
+        }
+        if (m_launcher && m_launcher->isVisible() && ke->key() == Qt::Key_Escape) {
+            m_launcher->hideLauncher();
+            return true;
+        }
         /* While the launcher is open it owns the keyboard: route every key
            press to it, except the shell's Meta-combos (which must keep
            working, e.g. Meta+Space closes the launcher again). */
@@ -925,9 +937,17 @@ void QtDesktopManager::focusHyperdeWindow(int wmIdx) {
     if (!ww) return;
     for (int i = 0; i < APP_COUNT; i++) {
         if (m_appWindows[i] && m_appWindows[i]->wmId() == ww->id) {
+            /* Ozzie Desktop's taskbar minimizes the active window and restores
+             * everything else.  Keep the WM model and the Qt widget in step. */
+            if (ww->visible && lvgl_wm_focused_id(&m_wm) == ww->id) {
+                lvgl_wm_minimize(&m_wm, ww->id);
+                m_appWindows[i]->hide();
+                setFocusedApp(-1);
+                return;
+            }
+            lvgl_wm_restore(&m_wm, ww->id);
             m_appWindows[i]->show();
             m_appWindows[i]->raise();
-            lvgl_wm_set_focus(&m_wm, ww->id);
             setFocusedApp(i);
             m_appWindows[i]->activateWindow();
             return;

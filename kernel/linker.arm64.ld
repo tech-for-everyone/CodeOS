@@ -13,7 +13,11 @@ SECTIONS
 {
     . = 0x40080000;
 
+    /* The QEMU `-kernel` flat image starts executing at the first byte of
+     * this section.  Put the entry stub first; wildcard order used to let
+     * serial_select() land at 0x40080000 and the guest jumped into zeros. */
     .text : {
+        arch/arm64/boot.o(.text*)
         *(.text*)
     } :text
 

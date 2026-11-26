@@ -1386,7 +1386,11 @@ void QtHyperdeStrip::mousePressEvent(QMouseEvent *e) {
         int n = prs_desktop_windows(wins, PRS_WIN_MAX);
         int idx = code - 2000;
         if (idx >= 0 && idx < n && wins[idx].mapped) {
-            prs_focus_client(wins[idx].xid);
+            /* Ozzie-style taskbar: clicking the active pill minimizes it. */
+            if (prs_desktop_focused() == wins[idx].xid)
+                prs_minimize_client(wins[idx].xid);
+            else
+                prs_focus_client(wins[idx].xid);
         }
     } else if (code >= 1000) {
         mgr->focusHyperdeWindow(code - 1000);

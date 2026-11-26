@@ -3,11 +3,31 @@
 .extern kernel_main
 .extern exception_vector
 
+/* The QEMU virt image is linked at 0x40080000; Raspberry Pi firmware loads
+ * kernel8.img at 0x80000 and RAM starts at 0x0.  The Pi build passes
+ * -DCONFIG_RPI=1 to the assembler so the 1:1 map covers low memory. */
+#ifdef CONFIG_RPI
+.equ PHYSMEM_BASE, 0x0
+#else
 .equ PHYSMEM_BASE, 0x40000000
+#endif
 
 _start:
-    /* x0 may carry device tree address from QEMU, stash it */
+    /* x0 carries the device tree address on QEMU virt, Raspberry Pi firmware
+     * and U-Boot.  Keep it in x20 until C code can consume it. */
     mov x20, x0
+
+    /* Stack early enough for the optional DTB-pointer debug helper.  It is
+     * reloaded after the MMU is enabled. */
+    ldr x15, =stack_top
+    mov sp, x15
+
+#ifdef CONFIG_RPI_DEBUG
+    /* Bring-up aid: print the raw boot argument over the PL011 so a QEMU
+     * raspi3b/raspi4b boot can be checked before the C HAL is ready. */
+    mov x0, x20
+    bl debug_write_hex64
+#endif
 
     /* QEMU may boot us at EL1 with the MMU already enabled (SCTLR_EL1.M=1)
      * using its own page tables. Disable MMU and caches first so we run on
@@ -15,16 +35,23 @@ _start:
      * translation walk will read them. */
     mrs x0, sctlr_el1
     bic x0, x0, #(1 << 0)      /* M: MMU off */
+    bic x0, x0, #(1 << 1)      /* A: alignment checks off (raspi boots with A=1) */
     bic x0, x0, #(1 << 2)      /* C: data cache off */
     bic x0, x0, #(1 << 12)     /* I: instruction cache off */
     msr sctlr_el1, x0
-    isb
 
-    /* Set up stack */
-    ldr x15, =stack_top
-    mov sp, x15
+    /* QEMU's raspi machines (and Raspberry Pi firmware) enter at EL2.  The
+     * alignment check that faults clang's 16-byte stack stores is then
+     * SCTLR_EL2.A, so clear it too when we are not yet at EL1. */
+    mrs x1, CurrentEL
+    cmp x1, #(2 << 2)
+    b.ne 1f
+    mrs x1, sctlr_el2
+    bic x1, x1, #(1 << 1)
+    msr sctlr_el2, x1
+1:  isb
 
-    /* Clear BSS */
+    /* Clear BSS (stack was set up above; it lives inside .bss) */
     ldr x0, =_bss_start
     ldr x1, =_bss_end
     sub x1, x1, x0
@@ -53,27 +80,59 @@ _start:
     bl setup_paging
     bl enable_mmu
 
-    /* Reload stack pointer after MMU is enabled */
+#ifdef CONFIG_RPI
+    /* Raspberry Pi firmware (and QEMU's raspi machines) enter at EL2 with
+     * EL2's MMU off.  The page tables above are for EL1, so hand control to
+     * EL1 now: otherwise the device mappings added at runtime never affect
+     * translation.  HCR_EL2.RW must be set or ERET enters AArch32. */
+    mrs x1, CurrentEL
+    cmp x1, #(2 << 2)
+    b.ne .Lrpi_el1
+    ldr x1, =(1 << 31)          /* HCR_EL2.RW = 1 */
+    msr hcr_el2, x1
+    msr cptr_el2, xzr           /* do not trap FP/SIMD at EL1 */
+    ldr x15, =stack_top
+    msr sp_el1, x15
+    adr x2, .Lrpi_el1
+    msr elr_el2, x2
+    mov x2, #(0x3c5)            /* EL1h, DAIF masked */
+    msr spsr_el2, x2
+    isb
+    eret
+.Lrpi_el1:
+#endif
+
+    /* Reload stack pointer after MMU is enabled (and after the EL2 handoff). */
     ldr x15, =stack_top
     mov sp, x15
 
-    /* Jump to kernel_main */
+    /* Jump to kernel_main(magic, mb_info, dtb) */
     mov x0, xzr          /* magic = 0 (not multiboot) */
     mov x1, xzr          /* mb_info = NULL */
+    mov x2, x20          /* device tree blob pointer from boot */
     bl kernel_main
 
     /* Should not return */
     b .
 
-/* Page table structures */
+/* Page table structures (exported so mmu.c can add device mappings). */
 .section .bss
 .align 12
+.global pml4
 pml4:
     .skip 4096
+.global pdp
 pdp:
     .skip 4096
+.global pd
 pd:
     .skip 4096 * 16
+/* Spare level-2 tables for peripherals outside the statically mapped area. */
+.global pd_pool
+pd_pool:
+    .skip 4096 * 4
+.global pd_pool_end
+pd_pool_end:
 stack:
     .skip 32768
 stack_top:
@@ -100,8 +159,10 @@ setup_paging:
     str x1, [x0]              /* PDP[0] -> PD */
     add x0, x0, #8
     str x1, [x0]              /* PDP[1] -> PD */
+#ifndef CONFIG_RPI
     add x0, x0, #(255 * 8)    /* move to PDP[256] */
     str x1, [x0]              /* PDP[256] -> PD (PCIe ECAM at 0x4010000000) */
+#endif
 
     /* PD: map 0x40000000 to 0x80000000 with 2MB block descriptors
      * Block descriptor (level 2, 4KB granule):
@@ -124,6 +185,7 @@ setup_paging:
     subs x2, x2, #1
     b.gt 1b
 
+#ifndef CONFIG_RPI
     /* Map QEMU virt platform peripherals as device memory
      * (AttrIndx=0 -> MAIR[0] = nGnRnE):
      *   0x09000000  PL011 UART, PL031 RTC, fw_cfg
@@ -158,6 +220,7 @@ setup_paging:
     add x0, x0, #8
     subs x3, x3, #1
     b.gt 2b
+#endif
     ret
 
 enable_mmu:
@@ -199,8 +262,14 @@ enable_mmu:
 
     ret
 
-/* ---- UART debug helpers (PL011 @ 0x09000000) ---- */
+/* ---- UART debug helpers ---- */
+#ifdef CONFIG_RPI
+/* Raspberry Pi 3/4/5 PL011 (the Pi Zero 2 W console is the aux UART, but the
+ * firmware still leaves PL011 powered; this is only an early boot marker). */
+.equ UART_BASE, 0x3f201000
+#else
 .equ UART_BASE, 0x09000000
+#endif
 
 debug_write_char:
     ldr x1, =UART_BASE

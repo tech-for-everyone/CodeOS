@@ -18,6 +18,14 @@ export RUSTC CARGO
 ARM64_UI ?= codeos
 export ARM64_UI
 
+# ARM64 platform:
+#   virt  - QEMU `virt` machine, linked at 0x40080000 (default).
+#   rpi   - Raspberry Pi kernel8.img, linked at 0x80000, DTB from x0,
+#           VideoCore mailbox framebuffer and DT-discovered console.
+# Override with `make ARCH=arm64 PLATFORM=rpi all`.
+PLATFORM ?= virt
+export PLATFORM
+
 ifeq ($(ARCH),arm64)
     QEMU = qemu-system-aarch64
     QEMU_MEM = -m 512M
@@ -26,11 +34,21 @@ ifeq ($(ARCH),arm64)
     # LLVM cross toolchain (bare-metal freestanding aarch64).
     CC = clang --target=aarch64-linux-gnu
     CXX = clang++ --target=aarch64-linux-gnu
-    LD := $(shell command -v ld.lld >/dev/null 2>&1 && echo ld.lld || echo "ld -m aarch64elf")
+    # Prefer ld.lld, then the cross linker found on Debian/Ubuntu aarch64
+    # toolchains.  A bare `ld -m aarch64elf` only works when the host ld has
+    # that emulation compiled in, which is not true on x86_64 binutils.
+    LD := $(shell if command -v ld.lld >/dev/null 2>&1; then echo ld.lld; \
+                  elif command -v aarch64-linux-gnu-ld >/dev/null 2>&1; then echo aarch64-linux-gnu-ld; \
+                  else echo "ld -m aarch64elf"; fi)
     AS = clang --target=aarch64-linux-gnu
-    OBJCOPY = objcopy
+    OBJCOPY := $(shell if command -v llvm-objcopy >/dev/null 2>&1; then echo llvm-objcopy; \
+                       elif command -v aarch64-linux-gnu-objcopy >/dev/null 2>&1; then echo aarch64-linux-gnu-objcopy; \
+                       else echo objcopy; fi)
 
-    CFLAGS = -ffreestanding -mcmodel=large -fno-stack-protector -fno-PIC -D__socklen_t=int -nostdlib -nostartfiles -nodefaultlibs -Wall -Wextra -O2 -g -MMD -MP -I. -I./kernel -I./drivers -I../include -Iarch/arm64
+    # ARM boot firmware (including QEMU's raspi stub) can enable strict
+    # alignment checks; avoid clang's widened 16-byte stores to 8-aligned
+    # struct fields instead of depending on SCTLR.A state at EL1/EL2.
+    CFLAGS = -ffreestanding -mcmodel=large -mno-unaligned-access -fno-stack-protector -fno-PIC -D__socklen_t=int -nostdlib -nostartfiles -nodefaultlibs -Wall -Wextra -O2 -g -MMD -MP -I. -I./kernel -I./drivers -I../include -Iarch/arm64
     CXXFLAGS = $(CFLAGS) -std=gnu++20 -fno-exceptions -fno-rtti -fno-use-cxa-atexit
     LDFLAGS = -nostdlib -z max-page-size=0x1000
 
@@ -48,6 +66,15 @@ ifeq ($(ARCH),arm64)
         TARGET = codeos-1-kernel-arm64.bin
     endif
 
+    # Raspberry Pi uses the same sources but a low load address, a separate
+    # boot.o (compiled with CONFIG_RPI) and its own linker script.
+    ifeq ($(PLATFORM),rpi)
+        TARGET = codeos-1-kernel-rpi.bin
+        LDSCRIPT = linker.rpi.ld
+        ARM64_ASM_FLAGS = -DCONFIG_RPI=1
+        RPI_BOOT_OBJ = arch/arm64/boot-rpi.o
+    endif
+
     # ARM64: only compile the minimal set of ARM64-compatible sources
     SRC_C = arch/arm64/serial.c \
             arch/arm64/fb.c \
@@ -58,10 +85,19 @@ ifeq ($(ARCH),arm64)
             arch/arm64/handlers.c \
             arch/arm64/input.c \
             arch/arm64/string.c \
+            arch/arm64/fdt.c \
+            arch/arm64/mmu.c \
+            arch/arm64/mailbox.c \
+            arch/arm64/rpi.c \
+            arch/arm64/platform.c \
             $(ARM64_MAIN)
     SRC_CXX =
-    SRC_ASM = $(wildcard arch/arm64/*.S)
-    LDSCRIPT = linker.arm64.ld
+    ifeq ($(PLATFORM),rpi)
+        SRC_ASM = $(filter-out arch/arm64/boot.S,$(wildcard arch/arm64/*.S)) $(RPI_BOOT_OBJ)
+    else
+        SRC_ASM = $(wildcard arch/arm64/*.S)
+        LDSCRIPT = linker.arm64.ld
+    endif
     EMBED_OBJ =
     STAGE1_TARGET =
     FLAT_BIN = $(TARGET:.bin=.flat.bin)
@@ -534,8 +570,8 @@ ifneq ($(filter $(RUST_FALLBACK_OBJ),$(RUST_LINK)),)
 -include $(RUST_FALLBACK_DEP)
 endif
 
-.PHONY: all clean check run run-qemu iso arm64 arm64-run arm64-run-nographic arm64-run-display arm64-run-input sign-efi signed-iso run-sb sb-vars install-image install install-device run-installed
-.PHONY: codec-check codec-fuzz-check apk-parser-check ncvm-check jengine-check cursor-check rust-target-check pmm-check
+.PHONY: all clean check run run-qemu iso arm64 arm64-rpi arm64-rpi-run arm64-rpi4-run rpi-dtb arm64-run arm64-run-nographic arm64-run-display arm64-run-input sign-efi signed-iso run-sb sb-vars install-image install install-device run-installed
+.PHONY: codec-check codec-fuzz-check apk-parser-check ncvm-check jengine-check cursor-check rust-target-check pmm-check rpi-check
 
 all: $(USER_ELF) $(TARGET) $(FLAT_BIN)
 
@@ -622,6 +658,42 @@ cursor-check:
 
 arm64:
 	$(MAKE) ARCH=arm64 all
+
+# Raspberry Pi (kernel8.img) build: low load address, DTB from x0, VideoCore
+# mailbox framebuffer.  Uses a separate boot object so virt artifacts survive.
+arm64-rpi:
+	$(MAKE) ARCH=arm64 PLATFORM=rpi all
+
+RPI_DTBS = dts/raspi3b.dtb dts/raspi4b.dtb dts/raspberrypi-zero2w.dtb dts/raspberrypi5.dtb
+rpi-dtb: $(RPI_DTBS)
+
+# Host-side check of the real FDT reader and Pi discovery code.  It runs
+# against the same .dtb files QEMU gets, so a header-offset or ranges bug is
+# caught without needing a Raspberry Pi on the desk.
+rpi-check:
+	@command -v dtc >/dev/null 2>&1 || { echo "Raspberry Pi FDT checks skipped (dtc not found)"; exit 0; }
+	@$(MAKE) rpi-dtb
+	@cc -std=c11 -Wall -Wextra -I. -Ikernel -Iarch/arm64 \
+	    -o /tmp/codeos-rpi-test tests/rpi_test.c arch/arm64/fdt.c arch/arm64/rpi.c
+	@/tmp/codeos-rpi-test dts
+
+dts/%.dtb: dts/%.dts
+	@command -v dtc >/dev/null 2>&1 || { echo "dtc is required to build Raspberry Pi DTBs"; exit 1; }
+	dtc -I dts -O dtb -o $@ $<
+
+CODEOS_RPI_FLAT = codeos-1-kernel-rpi.flat.bin
+
+arm64-rpi-run:
+	$(MAKE) ARCH=arm64 PLATFORM=rpi $(CODEOS_RPI_FLAT)
+	$(MAKE) rpi-dtb
+	$(QEMU) -machine raspi3b -cpu cortex-a53 -m 1G -serial stdio -display none \
+		-dtb dts/raspi3b.dtb -kernel $(CODEOS_RPI_FLAT)
+
+arm64-rpi4-run:
+	$(MAKE) ARCH=arm64 PLATFORM=rpi $(CODEOS_RPI_FLAT)
+	$(MAKE) rpi-dtb
+	$(QEMU) -machine raspi4b -cpu cortex-a72 -m 2G -serial stdio -display none \
+		-dtb dts/raspi4b.dtb -kernel $(CODEOS_RPI_FLAT)
 
 # Each userspace ELF delegates to userspace/Makefile, which owns the real
 # dependency graph -- the sources live in pkgs/core/<name>/src and
@@ -723,6 +795,11 @@ arch/vectors.S: arch/genvectors.py
 
 %.o: %.S
 	$(AS) $(X86_TARGET) -g -c -o $@ $<
+
+# Separate object for the Raspberry Pi boot path so the virt and Pi images can
+# coexist in the same tree without a clean between builds.
+arch/arm64/boot-rpi.o: arch/arm64/boot.S
+	$(AS) $(ARM64_ASM_FLAGS) -g -c -o $@ $<
 
 OBJ = $(OBJ_ALL) $(EMBED_OBJ)
 PHASE1_OBJ = $(OBJ_ALL)
@@ -1101,7 +1178,7 @@ run-sb-setup: codeos-1-kernel-signed.iso disk.img-legacy
 		$(QEMU_NET) $(QEMU_USB) $(QEMU_FULL_DISK) $(KVM)
 
 clean:
-	rm -f $(OBJ) $(DEPFILES) $(RUST_FALLBACK_OBJ) $(RUST_FALLBACK_DEP) codeos-1-kernel.bin codeos-1-kernel-arm64.bin $(STAGE1_TARGET) kernel/embed_kernel.S *.ftech
+	rm -f $(OBJ) $(DEPFILES) $(RUST_FALLBACK_OBJ) $(RUST_FALLBACK_DEP) codeos-1-kernel.bin codeos-1-kernel-arm64.bin codeos-1-kernel-arm64-zircon.bin codeos-1-kernel-rpi.bin codeos-1-kernel-rpi.flat.bin arch/arm64/boot-rpi.o $(STAGE1_TARGET) kernel/embed_kernel.S *.ftech
 	rm -f codeos-1-kernel-signed.iso bootloader/limine-uefi-cd-signed.bin
 	rm -f $(ACE_ELF_COPY)
 	rm -rf $(ACE_BUILD_DIR)

@@ -38,9 +38,15 @@ panel matching a profile, then a generic geometry profile. `make device-check`
 tests the Galaxy S9 profile and the clamping rules. `SYSCALL_GET_INFO`
 command 4 exposes the chosen profile to userspace.
 
-## 2. ARM64 (minimal QEMU `virt` kernel)
+## 2. ARM64 (QEMU `virt` and Raspberry Pi)
 
-Built with `make -C kernel ARCH=arm64 all`. There are **two ARM64 images**:
+The default ARM64 build is still the QEMU `virt` image:
+
+```sh
+make -C kernel ARCH=arm64 all
+```
+
+There are **two ARM64 `virt` images**:
 
 - **CodeOS ARM64** (default): `codeos_main.c` + `codeos_ui.c` bring up the same
   HAL and present a small CodeOS shell/desktop. This is the path intended to
@@ -51,6 +57,17 @@ Built with `make -C kernel ARCH=arm64 all`. There are **two ARM64 images**:
 
 Both share `kernel/arch/arm64/{serial,fb,fw_cfg,display,pci,rtc,handlers,input,string}.c`,
 the `arch/arm64/*.S` assembly, and two shared files (`kprintf.c`, `jengine.c`).
+
+A separate `kernel8.img` build targets Raspberry Pi hardware:
+
+```sh
+make -C kernel arm64-rpi
+# artifact: kernel/codeos-1-kernel-rpi.flat.bin
+```
+
+It uses the same ARM64 HAL sources but a low load address (`0x80000`), its own
+linker script, and a separate boot object compiled with `CONFIG_RPI=1`, so
+building it does not overwrite either `virt` image.
 
 | Hardware | Status | Details |
 |---|---|---|
@@ -63,10 +80,37 @@ the `arch/arm64/*.S` assembly, and two shared files (`kprintf.c`, `jengine.c`).
 | virtio-mmio input | Polling driver | Modern (version 2) layout only. QEMU must be started with `-global virtio-mmio.force-legacy=off`; window at `0x0A000000`, 32 slots, virtio-tablet (absolute pointer) and virtio-keyboard |
 | PL050 KMI | Address mapped | Device window mapped, but no driver |
 | GIC / interrupts | **Stub** | IRQ vector exists; `irq_handler()` and `irq_init()` are placeholders. All devices are polled. |
-| Device tree / ACPI | **Absent** | The boot address in `x0` is discarded; all addresses are hardcoded for `virt` |
+| Device tree / ACPI | Minimal FDT reader | `boot.S` now passes the `x0` DTB pointer to `kernel_main()` and `arch/arm64/fdt.c` reads root `compatible`, `/chosen/stdout-path` and `reg` translated through `ranges`. `virt` devices still use their hardcoded addresses; Pi devices are discovered from the DTB. |
 | Userspace | **Absent** | No ARM64 `crt0`, syscall wrappers or linker script; `USER_ELF` is empty |
 | Filesystem / network | **Absent** | No ext2, initramfs, virtio-net or TCP/IP in the ARM64 image |
 | Syscalls | Stub | `syscall_handler()` returns `-ENOSYS` for every listed call |
+
+### Raspberry Pi support
+
+`codeos-1-kernel-rpi.flat.bin` is a raw `kernel8.img`, not an ELF or an ISO.
+Copy it to the boot partition as `kernel8.img`; the Pi firmware supplies the
+DTB in `x0`. For 64-bit boot the usual `config.txt` settings are
+`arm_64bit=1` and `enable_uart=1` (the latter is required for a reliable
+PL011 console on Pi 3 and for the aux mini UART on Zero 2 W).
+
+| Pi hardware | Status | Details |
+|---|---|---|
+| Board detection | Working | Root-compatible profiles for Zero 2 W, Pi 2/3/3+/400, Pi 4 and Pi 5; unknown Pi SoCs fall back to a generic profile |
+| Console | Working | Selects PL011 or the BCM2835 aux mini UART from `/chosen/stdout-path`. Zero 2 W normally uses `serial1` (mini UART, 115200 8N1); Pi 3/4 use `serial0` (PL011). The PL011 divisor is computed from the board's UARTCLK (3 MHz on BCM283x/BCM2711, 9.216 MHz on BCM2712) instead of the old QEMU-only 24 MHz constant |
+| MMIO mapping | Working | The Pi entry stub hands off from EL2 to EL1 with `HCR_EL2.RW=1`, so EL1 translation is live; `mmu.c` adds 2 MiB nGnRnE device mappings for the discovered UART and mailbox windows |
+| Framebuffer | Mailbox driver | Requests 1024x600x32 from VideoCore through a `brcm,bcm2835-mbox` property call and identity-maps the returned buffer as normal RAM. QEMU raspi machines have no VideoCore GPU, so boots there stay serial-only |
+| Input | **Absent** | No USB or GPIO keyboard driver; console input is the serial RX path only |
+| GPIO / clocks / power | Firmware-owned | The kernel does not program the GPIO mux or PLLs; `config.txt` and the firmware must make the console available |
+| Pi 5 | Profile only | DTB translation covers its two-cell `ranges`, `arm,pl011` console at `0x107d001000` (9.216 MHz UARTCLK) and mailbox at `0x107c013880`. QEMU 11.x has no `raspi5` machine and the hardware path has not been exercised here. |
+
+The Pi build is verified in QEMU with `raspi3b` and `raspi4b`; QEMU's raspi
+machines do not generate a DTB (`dumpdtb` reports "This machine doesn't have
+an FDT"), so the run targets pass the checked-in blobs under `kernel/dts/`.
+Pi Zero 2 W detection is covered by `make -C kernel rpi-check` with a
+firmware-style DTB whose `stdout-path` is `serial1` and whose peripheral
+`ranges` map `0x7e20xxxx` to `0x3f20xxxx`. A Pi 5 fixture also pins its
+two-cell root ranges, `serial10` console, 9.216 MHz UARTCLK and
+`0x107c013880` mailbox.
 
 ### Recent ARM64 fixes
 
@@ -95,6 +139,21 @@ seeing its input devices:
   `-global virtio-mmio.force-legacy=off`. QEMU's default legacy devices report
   version 1 in the MMIO header; the driver only handles the modern version-2
   register layout, so the flag is what makes the two devices actually appear.
+- Passed the boot DTB in `x0` through `boot.S` to `kernel_main()` and added a
+  freestanding FDT reader. The first version read `off_dt_strings` from the
+  wrong header offset, so every property name was empty and detection silently
+  returned nothing; `make -C kernel rpi-check` now pins the header layout and
+  `ranges` translation against real DTBs.
+- Kept the entry stub first in both linker scripts. Without that, the flat
+  `virt` image began with `serial_select()` and the guest jumped into zeros,
+  while the Pi image began with `rpi_detect()`.
+- Dropped the Pi build from the firmware's EL2 entry to EL1 with
+  `HCR_EL2.RW=1`, so the EL1 page tables and runtime device mappings are the
+  ones actually used. Before that, the kernel ran at EL2 with its MMU off and
+  the mapping code was dead weight. Serial baud divisors are now derived from
+  the discovered clock: the old hardcoded 13/1 was only right for QEMU's
+  24 MHz virt UART, and would have made a real 3 MHz BCM283x PL011 run at
+  roughly 14k baud.
 
 ## 3. What is missing, in priority order
 
@@ -104,13 +163,14 @@ based on an existing stub or an absent mechanism in the tree.
 1. **GICv2/v3 initialisation and EOI.** `kernel/arch/arm64/handlers.c` has an
    empty `irq_handler()` and a printing `irq_init()` stub. Needed before any
    interrupt-driven driver (timer, virtio, USB) can work. *Medium-to-large.*
-2. **Minimal device-tree parsing.** `boot.S` stashes the DTB pointer in `x20`
-   but passes `NULL`/`0` to `kernel_main`. A small FDT walker would let the
-   kernel discover the UART, RTC, virtio-mmio and framebuffer instead of
-   hardcoding QEMU addresses, and is the prerequisite for real ARM boards.
+2. **Broaden FDT coverage.** The current reader handles root `compatible`,
+   `/chosen/stdout-path`, and one compatible node's first `reg` translated
+   through `ranges`. Interrupts, phandle-based clocks, aliases and multi-range
+   devices are still missing, so most `virt` devices remain hardcoded.
    *Medium.*
-3. **Pass and use boot arguments.** Related to (2): expose the DTB pointer to
-   `kernel_main` rather than discarding it. *Small.*
+3. **Raspberry Pi input and storage.** The console works, but there is no USB
+   host/HID or SD-card driver, so a Pi boots to a serial shell with no
+   keyboard or persistent filesystem. *Large.*
 4. **Virtio-net / virtio-blk.** `kernel/drivers/virtio_net.c` exists but
    includes x86_64 port-I/O and PCI headers; the shared PCI scan in ARM64 could
    feed a portably rewritten version. *Medium.*
@@ -119,9 +179,10 @@ based on an existing stub or an absent mechanism in the tree.
 6. **Userspace on ARM64.** Blocked by x86 assembly in `crt0.S`, `int $0x80`
    syscall wrappers in `unistd.h`/`socket.h`, and `OUTPUT_FORMAT(elf64-x86-64)`
    in the linker scripts. *Large.*
-7. **Real-device display.** The current `display.c` assumes QEMU ramfb via
-   fw_cfg. A simple framebuffer from the device tree (or a DRM driver) is
-   needed for non-QEMU hardware. *Large.*
+7. **Real-device display beyond VideoCore.** `display.c` now accepts either
+   QEMU ramfb or a Pi framebuffer allocated through the mailbox, but a generic
+   DT `simple-framebuffer` or DRM driver is still needed for other boards and
+   for accelerated/high-resolution modes. *Large.*
 
 ## 4. Your device specifically
 
@@ -132,10 +193,12 @@ SM8250, 2880x1800 @ 144 Hz, Mesa llvmpipe**. In the current tree:
   host-side `make check` targets run natively on aarch64 Linux. The x86_64
   target also cross-compiles once the `x86_64-unknown-none` Rust target is
   installed (see [BUILDING.md](BUILDING.md)).
-- **As a boot target:** not supported natively. The ARM64 kernel only runs
-  under `qemu-system-aarch64 -machine virt`. It has no GIC initialisation, no
-  device-tree parsing, no display driver for a real panel, and no userland.
+- **As a boot target:** not supported natively. The `virt` kernel only runs
+  under `qemu-system-aarch64 -machine virt`; it has no GIC initialisation, no
+  SM8250 display driver and no userland. The separate Pi build can boot on
+  Raspberry Pi hardware, but not on the Snapdragon panel.
 
 The 2880x1800 panel and the SM8250's peripherals are not described anywhere in
-the kernel; adding them starts with items (1)-(3) above, not with a framebuffer
-resolution change — the display code currently hardcodes 1024x600 for ramfb.
+the kernel. Adding them starts with a DTB profile plus real panel/clock/GIC
+drivers (items (1)-(3) above), not with changing the 1024x600 ramfb constants.
+The Pi mailbox framebuffer path is deliberately separate from that work.

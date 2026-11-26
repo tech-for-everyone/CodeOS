@@ -11,13 +11,22 @@
 #include "fw_cfg.h"
 #include "fb.h"
 #include "rtc.h"
+#include "rpi.h"
+#include "mmu.h"
 #include "../kernel/string.h"
 #include "kprintf.h"
 
-#define SCREEN_W     1024
-#define SCREEN_H     600
-#define PITCH        (SCREEN_W * 4)
-#define FRAMEBUFFER_PHYS 0x41000000UL
+/* QEMU ramfb constants (the Pi uses the VideoCore mailbox instead). */
+#define RAMFB_W      1024
+#define RAMFB_H      600
+#define RAMFB_PITCH  (RAMFB_W * 4)
+#define RAMFB_PHYS   0x41000000UL
+
+/* Active framebuffer geometry, filled by fb_init() from whichever backend
+ * succeeded.  Drawing helpers below are resolution-independent. */
+#define SCREEN_W     (fb_getwidth())
+#define SCREEN_H     (fb_getheight())
+#define PITCH        (fb_getpitch())
 
 #define DRM_FORMAT_XRGB8888 0x34325258UL
 
@@ -36,11 +45,31 @@ static inline uint32_t bswap32(uint32_t v) { return __builtin_bswap32(v); }
 static inline uint64_t bswap64(uint64_t v) { return __builtin_bswap64(v); }
 
 static void row_fill(uint32_t y, uint32_t color) {
-    volatile uint32_t *p = (volatile uint32_t *)(FRAMEBUFFER_PHYS + (uint64_t)y * PITCH);
+    volatile uint32_t *p = (volatile uint32_t *)(fb_getaddr() + (uint64_t)y * PITCH);
     for (uint32_t x = 0; x < SCREEN_W; x++) p[x] = color;
 }
 
 int display_init(void) {
+    if (rpi_available()) {
+        uint64_t addr = 0;
+        uint32_t w = 0, h = 0, pitch = 0;
+        if (!rpi_framebuffer_init(&addr, &w, &h, &pitch)) {
+            kprintf("display: VideoCore framebuffer unavailable; serial only\n");
+            return 0;
+        }
+        /* The firmware can place the framebuffer outside the 1 GiB region
+         * boot.S maps statically.  Identity-map it as normal write-back RAM
+         * before any pixel is written. */
+        mmu_map_normal(addr, (uint64_t)pitch * h);
+        if (!fb_init(addr, w, h, pitch, 32, DRM_FORMAT_XRGB8888)) {
+            kprintf("display: VideoCore framebuffer unavailable; serial only\n");
+            return 0;
+        }
+        kprintf("display: framebuffer %ux%u @ 0x%016lx (pitch %u)\n",
+                w, h, addr, pitch);
+        return 1;
+    }
+
     uint32_t size = 0;
     if (!fw_cfg_find_file("etc/ramfb", &ramfb_sel, &size)) {
         kprintf("display: etc/ramfb not found; add '-device ramfb' to QEMU\n");
@@ -50,24 +79,25 @@ int display_init(void) {
 
     static RamFBCfg cfg;
     memset(&cfg, 0, sizeof(cfg));
-    cfg.addr   = bswap64(FRAMEBUFFER_PHYS);
+    cfg.addr   = bswap64(RAMFB_PHYS);
     cfg.fourcc = bswap32(DRM_FORMAT_XRGB8888);
-    cfg.width  = bswap32(SCREEN_W);
-    cfg.height = bswap32(SCREEN_H);
-    cfg.stride = bswap32(PITCH);
+    cfg.width  = bswap32(RAMFB_W);
+    cfg.height = bswap32(RAMFB_H);
+    cfg.stride = bswap32(RAMFB_PITCH);
 
     if (!fw_cfg_dma_write(ramfb_sel, &cfg, sizeof(cfg))) {
         kprintf("display: failed to configure ramfb\n");
         return 0;
     }
 
-    if (!fb_init(FRAMEBUFFER_PHYS, SCREEN_W, SCREEN_H, PITCH, 32, DRM_FORMAT_XRGB8888)) {
+    if (!fb_init(RAMFB_PHYS, RAMFB_W, RAMFB_H, RAMFB_PITCH, 32,
+                 DRM_FORMAT_XRGB8888)) {
         kprintf("display: fb_init failed\n");
         return 0;
     }
 
-    kprintf("display: framebuffer %ux%u @ 0x%016lx\n", SCREEN_W, SCREEN_H,
-            (uint64_t)FRAMEBUFFER_PHYS);
+    kprintf("display: framebuffer %ux%u @ 0x%016lx\n", RAMFB_W, RAMFB_H,
+            (uint64_t)RAMFB_PHYS);
     return 1;
 }
 

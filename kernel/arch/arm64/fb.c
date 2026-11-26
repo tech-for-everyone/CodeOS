@@ -30,6 +30,8 @@ int fb_init(uint64_t addr, uint32_t w, uint32_t h, uint32_t pitch, uint32_t bpp,
 
 uint32_t fb_getwidth(void) { return fb_w; }
 uint32_t fb_getheight(void) { return fb_h; }
+uint32_t fb_getpitch(void) { return fb_pitch; }
+uint64_t fb_getaddr(void) { return fb_addr; }
 int fb_get_rows(void) { return fb_h ? fb_h / 16 : 0; }
 int fb_get_cols(void) { return fb_w ? fb_w / 8 : 0; }
 
