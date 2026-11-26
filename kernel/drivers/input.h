@@ -59,6 +59,10 @@ typedef struct {
 void input_init(void);
 void input_poll(void);
 int  input_available(void);
+/* Copy the oldest queued event without consuming it.  Desktop shortcuts use
+ * this so they can claim one key combination and leave every other key for
+ * the shell's line editor. */
+int  input_peek_event(input_event_t *event);
 int  input_get_event(input_event_t *event);
 void input_flush_events(void);
 

@@ -10,9 +10,9 @@ __pycache__/
 *.pyc
 /kernel/kernel/embed_kernel.S
 
-# CMake build trees for the ArkUI/ACE host build.  The generated raw-syscall
-# ELF is copied into userspace/ace-layout at build time and embedded in the
-# image; neither it nor the CMake cache belongs in git.
+# Generated ArkUI/ACE artifacts.  The in-tree host tests land in arkui/build/
+# and the CodeOS ELF in kernel/userspace/ace-layout; neither belongs in git.
+/arkui/build/
 /ace-host/build/
 /ace-host/build-*/
 /userspace/ace-layout

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Boot-time check for the ArkUI/ACE layout engine.
 
-A green CMake build is not proof that CodeOS uses the engine.  The engine ELF
-has to be copied into the image, the kernel has to load it, the raw-syscall
-runtime has to survive CodeOS's personality, and the engine's own layout
-assertions have to pass.  `kernel/kernel/ace_probe.c` runs /bin/ace-layout on
-every boot; this script reads the serial log and asserts on what it printed.
+A green host build is not proof that CodeOS uses the engine.  The in-tree
+runtime ELF has to be embedded in the image, the kernel has to load it, the
+raw-syscall runtime has to survive CodeOS's personality, and the engine's own
+layout assertions have to pass.  `kernel/kernel/ace_probe.c` runs
+/bin/ace-layout on every boot; this script reads the serial log and asserts on
+what it printed.
 
 It also types `ace layout` into the shell afterwards, so a user-visible path
 to the same engine is covered, not just the boot probe.
@@ -28,7 +29,7 @@ import time
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 # The probe's own lines, then the engine's report.  These are literal strings
-# from ace-host/codeos_probe.cpp and kernel/kernel/ace_probe.c; if either file
+# from arkui/codeos/ace_layout.c and kernel/kernel/ace_probe.c; if either file
 # changes its output, this list has to change with it.
 EXPECTED = [
     r"ACE: spawned tid=\d+",

@@ -46,7 +46,7 @@ NETBEAM_KEY_PASSWORD ?=
 .PHONY: gtk6 gtk6-glib gtk6-check gtk6-clean
 .PHONY: gtk6-all gtk6-gtk4 gtk6-gtk4-check
 .PHONY: bas bas-check bas-target-check swift-check vsnprintf-check device-check hid-parser-check xhci-trb-check rtl8139-rx-check rtl8169-desc-check move-on-check apk-parser-check openweb-check
-.PHONY: ace-check ace-boot-check
+.PHONY: ace-check ace-boot-check ace-wm-check
 .PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check
 
 all: kernel
@@ -56,7 +56,7 @@ all: kernel
 check:
 	@printf "$(CYAN)$(BOLD)==> Checking build environment...$(RESET)\n"
 	$(MAKE) -C kernel check
-	$(MAKE) -C kernel ace-check
+	$(MAKE) ace-check
 	$(MAKE) linker-check
 	$(MAKE) jengine-check
 	$(MAKE) ncvm-check
@@ -239,20 +239,33 @@ rtl8169-desc-check:
 
 move-on-check:
 	@printf "$(CYAN)$(BOLD)==> Checking Move On migration...$(RESET)\n"
-	@PYTHONDONTWRITEBYTECODE=1 python3 Zircon/scripts/test_move_on.py
-	@printf "$(GREEN)Move On checks passed$(RESET)\n"
+	@if [ ! -f Zircon/scripts/test_move_on.py ]; then \
+		printf "Move On checks skipped (Zircon submodule not checked out)\n"; \
+	else \
+		PYTHONDONTWRITEBYTECODE=1 python3 Zircon/scripts/test_move_on.py; \
+		printf "$(GREEN)Move On checks passed$(RESET)\n"; \
+	fi
 
-# ArkUI/ACE is a real runtime component: ace-host compiles the OpenHarmony
-# engine into a CodeOS ELF, kernel/Makefile embeds it, and ace_probe.c runs it
-# at boot.  The host check proves the payload exists; the boot check proves the
-# kernel loaded it and the engine's own layout assertions passed.
+# ArkUI/ACE is a real runtime component: arkui/ holds the in-tree declarative
+# UI engine, kernel/userspace/Makefile builds it into a CodeOS ELF,
+# kernel/Makefile embeds it, and ace_probe.c runs it at boot.  The host check
+# proves layout/render/input, the payload check proves the ELF carries them,
+# and the boot check proves the kernel actually ran the same binary.
 ace-check:
 	@printf "$(CYAN)$(BOLD)==> Checking ArkUI/ACE engine payload...$(RESET)\n"
+	$(MAKE) -C arkui check
 	$(MAKE) -C kernel ace-check
 
 ace-boot-check:
 	@printf "$(CYAN)$(BOLD)==> Checking ArkUI/ACE at boot...$(RESET)\n"
 	@python3 kernel/scripts/ace_boot_check.py
+
+# Boot with a real framebuffer, press the fallback desktop's Super+A launcher,
+# and assert that the WM bridge opened a window and the ArkUI scene reached the
+# pixels.  The shell path is covered by ace-boot-check.
+ace-wm-check:
+	@printf "$(CYAN)$(BOLD)==> Checking ArkUI/ACE in a live window...$(RESET)\n"
+	@python3 kernel/scripts/ace_wm_check.py
 
 # kernel/userspace/lib/stdio.c is the freestanding libc every CodeOS
 # userspace program formats through, and its vsnprintf had to be fixed to
@@ -307,7 +320,11 @@ openweb-check:
 	else \
 	    printf "rustc not found; skipping OpenWeb renderer fixture\n"; \
 	fi
-	@python3 scripts/openweb_ui_check.py
+	@if [ -f Zircon/kernel/kernel/syscall.c ]; then \
+	    python3 scripts/openweb_ui_check.py; \
+	else \
+	    printf "OpenWeb Zircon UI checks skipped (Zircon submodule not checked out)\n"; \
+	fi
 	@printf "$(GREEN)OpenWeb checks passed$(RESET)\n"
 
 # The x86_64 image links a C fallback when the x86_64-unknown-none Rust target

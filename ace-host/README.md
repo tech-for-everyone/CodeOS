@@ -1,5 +1,11 @@
 # ace-host — building OpenHarmony's ArkUI off OpenHarmony
 
+> **Current status:** this directory is now an optional research/port harness.
+> CodeOS's live ArkUI/ACE UI stack is the checked-in runtime in [`../arkui/`](../arkui/README.md),
+> which builds as `/bin/ace-layout` and paints through the CodeOS window bridge.
+> The upstream-submodule build described below is kept for comparison and is no
+> longer required to build the image.
+
 A host build of `arkui_ace_engine`, with the goal of combining it with GNUstep
 into one app runtime that can eventually run on CodeOS. This directory is the
 first step and it is deliberately small: it answers *whether the port is

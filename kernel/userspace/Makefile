@@ -25,6 +25,16 @@ endif
 
 PKG_SRC = ../../pkgs/core
 
+# zircapp is an OPTIONAL package: its implementation lives in the Zircon
+# submodule, which a plain `git clone` does not check out.  Keep it out of the
+# default program list when the submodule is empty, so `make -C kernel all`
+# still builds a working image without --recurse-submodules, the same way the
+# optional bas checkout is handled below.
+ZC_ROOT     = ../../Zircon
+ZC_BASE     = $(ZC_ROOT)/pkgs/core/base
+ZC_MAIN_SRC = $(ZC_BASE)/zircapp/src/zircapp.c
+ZC_PRESENT  = $(wildcard $(ZC_MAIN_SRC))
+
 # Packages live under two roots: pkgs/core is canonical, pkgs/extra holds
 # the optional/Android/Wine tier plus the Qt apps.  PROGRAMS below lists
 # bare names, so each one has to be resolved against both roots in order
@@ -52,7 +62,7 @@ USER_CFLAGS = -ffreestanding -mno-red-zone -mno-mmx -mno-sse -mno-sse2 \
 
 USER_LDFLAGS = -nostdlib -z max-page-size=0x1000 -z noexecstack
 
-PROGRAMS = init shell csh zircapp zircon-notify zircon-clock zircon-info \
+PROGRAMS = init shell csh $(if $(ZC_PRESENT),zircapp) zircon-notify zircon-clock zircon-info \
            apk-parser android-container android-apps code-music audio-demo \
            linux-runner ld-codeos terminal syscall_test openweb \
            wineserver wine-runner linux-probe run-as dnslookup \
@@ -90,6 +100,37 @@ lib/audio.o: lib/audio.c include/audio.h include/unistd.h
 
 LIB_OBJ = lib/string.o lib/stdio.o lib/stdlib.o lib/errno.o lib/audio.o
 LIB_ANDROID = lib/android.o lib/android_ui.o
+
+# ── ArkUI/ACE: /arkui is a real in-tree runtime ─────────────────────────
+# The declarative tree, layout, render and input sources live at the repo root
+# under arkui/.  They are plain freestanding C, so they join this Makefile like
+# any other CodeOS userspace program: same crt0, same libc objects, same linker
+# script, no C++ runtime and no TLS.  kernel/Makefile embeds the result as
+# /bin/ace-layout, which is run at boot, from `ace`, and from the desktop's
+# ACE UI app slot.  The host-side tests in arkui/Makefile compile the same
+# sources against a hosted libc.
+ARKUI_ROOT = ../../arkui
+ARKUI_CFLAGS = $(USER_CFLAGS) -I$(ARKUI_ROOT)/include \
+               -I$(ARKUI_ROOT)/codeos -Iinclude
+ARKUI_SRCS = $(ARKUI_ROOT)/include/arkui.h \
+             $(ARKUI_ROOT)/codeos/arkui_wm.h \
+             $(ARKUI_ROOT)/codeos/ace_layout.c \
+             $(ARKUI_ROOT)/codeos/arkui_wm.c \
+             $(ARKUI_ROOT)/src/arkui_tree.c \
+             $(ARKUI_ROOT)/src/arkui_layout.c \
+             $(ARKUI_ROOT)/src/arkui_render.c \
+             $(ARKUI_ROOT)/src/arkui_event.c
+ARKUI_OBJS = ace_layout.o arkui_wm.o arkui_tree.o arkui_layout.o \
+             arkui_render.o arkui_event.o
+
+ace-layout: $(ARKUI_SRCS) crt0.o $(LIB_OBJ)
+	$(CC) $(ARKUI_CFLAGS) -c -o ace_layout.o $(ARKUI_ROOT)/codeos/ace_layout.c
+	$(CC) $(ARKUI_CFLAGS) -c -o arkui_wm.o $(ARKUI_ROOT)/codeos/arkui_wm.c
+	$(CC) $(ARKUI_CFLAGS) -c -o arkui_tree.o $(ARKUI_ROOT)/src/arkui_tree.c
+	$(CC) $(ARKUI_CFLAGS) -c -o arkui_layout.o $(ARKUI_ROOT)/src/arkui_layout.c
+	$(CC) $(ARKUI_CFLAGS) -c -o arkui_render.o $(ARKUI_ROOT)/src/arkui_render.c
+	$(CC) $(ARKUI_CFLAGS) -c -o arkui_event.o $(ARKUI_ROOT)/src/arkui_event.c
+	$(LD) $(USER_LDFLAGS) -T link.ld -o $@ $(ARKUI_OBJS) crt0.o $(LIB_OBJ)
 
 # ── bas programs ────────────────────────────────────────────────────────
 # .ba sources under pkgs/core/bas/src/ are cross-compiled into real CodeOS
@@ -167,8 +208,6 @@ csh: ../../pkgs/core/csl/src/csl.c crt0.o $(LIB_OBJ)
 # every app's src/ is on the path because home.c includes its siblings.
 # -Werror is dropped because the Zircon sources are not warning-clean under
 # this freestanding toolchain.
-ZC_ROOT = ../../Zircon
-ZC_BASE = $(ZC_ROOT)/pkgs/core/base
 ZC_PORT = $(ZC_BASE)/zircapp/port
 ZC_APPS = $(ZC_ROOT)/pkgs/apps
 

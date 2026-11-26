@@ -1,15 +1,18 @@
-/* ace_probe.c — boot-time smoke test for the ArkUI/ACE layout engine.
+/* ace_probe.c — boot-time smoke test and desktop launcher for ArkUI/ACE.
  *
- * ace-host/CMakeLists.txt builds the real OpenHarmony layout code into a
- * raw-syscall static ELF, kernel/Makefile embeds it as /bin/ace-layout, and
+ * The declarative runtime lives in the in-tree arkui/ directory.  kernel's
+ * userspace Makefile builds it into the raw-syscall ELF /bin/ace-layout, and
  * this probe runs it as a real userspace process.  It is the runtime proof
  * that the engine is not just a vendored directory or a host-only test:
  * the ELF has to be in the image, the loader has to start it, and the engine's
  * own assertions have to print "ACEOS PASS: 0 failure(s)".
  *
- * The shell's `ace layout` command runs the same binary interactively.
- * ace_boot_check.py drives both paths and rejects a boot where either one is
- * missing.  On a build without cmake/arkui the absence is reported, not hidden.
+ * The shell's `ace layout` command and the Qt desktop's ACE UI app slot run
+ * the same binary.  When a compositor is up the payload attaches to the user
+ * window bridge and paints its tree into a real desktop window; at boot it
+ * reports geometry headlessly.  ace_boot_check.py drives the boot and shell
+ * paths and rejects a boot where either one is missing.  ACE_BUILD=0 leaves
+ * the ELF out of the image, and the absence is reported, not hidden.
  */
 #include "sched.h"
 #include "kprintf.h"
@@ -30,8 +33,7 @@ static void ace_probe_thread(void) {
 
     kprintf("ACE: load /bin/ace-layout\n");
     if (elf_load("/bin/ace-layout", &entry, &stack, &auxv) < 0) {
-        kprintf("ACE: no ArkUI layout engine in this image (built without "
-                "cmake/arkui or on a cross host)\n");
+        kprintf("ACE: no ArkUI layout engine in this image (ACE_BUILD=0)\n");
         ace_probe_done_flag = 1;
         sched_exit(0);
         return;

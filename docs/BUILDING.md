@@ -27,12 +27,15 @@ Every host needs: `git`, `make`, `python3`, `clang`/`clang++`, and (for the
 x86_64 target) `cargo`. Prebuilt static archives ship in the tree, so you do
 **not** normally need to rebuild Qt6, OpenSSL or SDL3.
 
-On a **native x86_64 host**, also install `cmake`. It builds the `arkui`
-submodule through `ace-host/CMakeLists.txt` into `/bin/ace-layout`, which the
-kernel runs at boot and exposes as `ace layout` in the shell. On a cross host
-the engine is skipped unless you can supply an x86_64 libstdc++ archive and set
-`ACE_BUILD=1`; the skip is reported by `make -C kernel ace-check` rather than
-silently passing. The ARM64 image never embeds the x86_64 engine ELF.
+The ArkUI/ACE runtime is checked in under `arkui/` and builds as a normal
+CodeOS userspace program: `kernel/userspace/Makefile` compiles it into
+`/bin/ace-layout`, which the kernel runs at boot, exposes as `ace layout` in
+the shell, and launches from the desktop's ACE UI app or the framebuffer
+fallback desktop's `Super+A` shortcut. It needs no `cmake`,
+C++ runtime or submodule checkout, and works for both x86_64 and arm64.
+`ACE_BUILD=0` leaves it out of the image; `make -C kernel ace-check` reports
+that rather than silently passing. The optional `ace-host/` CMake harness is
+only for comparing against the upstream OpenHarmony sources.
 
 ### Linux — Arch / Manjaro / Arch Linux ARM
 
@@ -102,10 +105,11 @@ If you already cloned without submodules:
 git submodule update --init --depth 1
 ```
 
-Two submodules are declared: `Zircon` (the native GUI toolkit, needed for
-`make check`'s `move-on-check`) and `arkui`. Older commits also contained
-gitlinks for `third_party/*` that were never declared in `.gitmodules`; those
-have been removed so `git submodule status` works cleanly.
+The only declared submodule is `Zircon` (the native GUI toolkit, needed for
+`make check`'s `move-on-check`). The ArkUI/ACE runtime is checked in directly
+under `arkui/`, so no second clone is needed to build `/bin/ace-layout`. Older
+commits also contained gitlinks for `third_party/*` that were never declared in
+`.gitmodules`; those have been removed so `git submodule status` works cleanly.
 
 Optional sibling checkouts (`../bas`, `../OpenWeb`) enable extra targets. Their
 absence is reported as a skip, not an error.

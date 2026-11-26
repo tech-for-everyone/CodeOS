@@ -31,6 +31,11 @@ extern "C" void kprintf(const char *fmt, ...);
 extern "C" void windowland_init(void);
 extern "C" void windowland_frame(void *wm);
 
+/* The ArkUI boot probe is also the desktop launcher: it loads the same
+ * /bin/ace-layout ELF on its own kernel thread, so the Qt event loop keeps
+ * running while the ArkUI window is attached to the WM bridge. */
+extern "C" int ace_probe_run(void);
+
 extern "C" {
 #include "mouse.h"
 #include "keyboard.h"
@@ -325,7 +330,15 @@ void QtDesktopManager::launchApp(int index) {
     case 14: registerWin(new QtClockWidget(m_desktop), 560, 640); break;
     case 15: registerWin(new QtConvertWidget(m_desktop), 560, 640); break;
     case 18: registerWin(new QtDevStoreWidget(m_desktop), 820, 600); break;
-    case 19: kprintf("Qt6: ACE UI (ace_ui) - userspace ACE binary available\n"); break;
+    case 19: /* ACE UI: run the in-tree ArkUI runtime as a real user window. */
+        kprintf("Qt6: ACE UI: launching /bin/ace-layout\n");
+        if (ace_probe_run() < 0) {
+            kprintf("Qt6: ACE UI: could not start the ArkUI process\n");
+            m_appRunning[index] = 0;
+            if (m_dock) m_dock->setRunning(index, false);
+            setFocusedApp(-1);
+        }
+        break;
     default:
         kprintf("Qt6: App %d '%s' launched (stub)\n", index,
                 m_appNames.value(index).toUtf8().constData());
@@ -843,6 +856,10 @@ bool QtDesktopManager::handleGlobalShortcut(QKeyEvent *event) {
     }
 
     if (super) {
+        /* Super+A: open the ArkUI runtime directly.  The desktop has no
+         * working mouse, so the ACE UI app needs a keyboard-only entry point
+         * as well as its launcher tile. */
+        if (key == Qt::Key_A) { launchApp(19); return true; }
         if (key == Qt::Key_Space) { toggleLauncher(); return true; }
         if (key == Qt::Key_Up) { toggleMissionControl(); return true; }
         if (key >= Qt::Key_1 && key <= Qt::Key_9) { m_tilingManager->setWorkspace(key - Qt::Key_1); return true; }

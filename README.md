@@ -10,8 +10,10 @@ works — not a bajillion distros, one approachable system.
 
 - **x86_64 kernel** (experimental ARM64 path) with Limine / Multiboot2 boot
 - **Desktop GUI** — menubar, dock, launcher, windows, OpenWeb browser panel
-- **ArkUI/ACE** — the real OpenHarmony layout engine is built from `arkui/`,
-  embedded as `/bin/ace-layout`, and run at boot and from the `ace` shell command
+- **ArkUI/ACE** — an in-tree declarative UI runtime in `arkui/` is built as
+  `/bin/ace-layout`, laid out and painted through CodeOS's window bridge, and
+  reachable at boot, from `ace`, and from the desktop's ACE UI app (or
+  `Super+A` on the framebuffer fallback desktop)
 - **Userspace** programs via initramfs (`init`, `shell`, Zircon helpers, ...)
 - **Package tree** under `pkgs/` (manifests + compressed `.xora` app archives)
 - **Zircon** — lightweight native C GUI toolkit (`Zircon/`)

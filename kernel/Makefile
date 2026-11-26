@@ -294,34 +294,34 @@ BAS_SRC = ../pkgs/core/bas/src
 BAS_PROGS = $(if $(wildcard $(BAS_DIR)/compiler/Cargo.toml),\
              $(addprefix bas-,$(notdir $(basename $(wildcard $(BAS_SRC)/*.ba)))))
 
-# ArkUI/ACE: the real OpenHarmony layout engine, built by ace-host/CMakeLists.
+# ArkUI/ACE: the in-tree runtime under ../arkui is a normal CodeOS userspace
+# program.  userspace/Makefile compiles its freestanding C sources with crt0,
+# the same libc objects and the linker script used by every other /bin program;
+# this Makefile embeds the result as /bin/ace-layout.  ace_probe.c runs it at
+# boot, cmd_ace() runs it from the shell, and the Qt desktop's ACE UI slot runs
+# the same binary as a user window.
 #
-# This is not a comment-only dependency.  When the engine can be built, its
-# raw-syscall ELF is copied into userspace/, embedded in the initramfs and the
-# disk image, and run by ace_probe.c on every boot.  `ace` in the shell runs the
-# same binary, so the engine is reachable by users as well as by boot checks.
-#
-# The build is auto-enabled only where it is known to work: a native x86_64
-# host, with cmake and the arkui submodule present.  A cross-host build needs an
-# x86_64 libstdc++ archive, which is not available in the common Linux/macOS/
-# Termux cross toolchains; pass ACE_BUILD=1 with a matching toolchain there.
-# ARM64 kernels never embed a x86_64 ELF.  Skipping is reported by ace-check,
-# not silently treated as success.
+# Auto-enable whenever the checked-in runtime exists.  Unlike the old upstream
+# submodule/CMake path this needs no cmake, no C++ runtime and no host
+# libstdc++ archive, so it works for both x86_64 and arm64 cross builds.  An
+# explicit ACE_BUILD=0 still drops it from the image; ace-check reports that,
+# rather than silently passing.
 ACE_BUILD ?= auto
-ifeq ($(ARCH),arm64)
-    ACE_BUILD := 0
-else ifeq ($(ACE_BUILD),auto)
-    ACE_BUILD := $(if $(and $(filter x86_64 amd64,$(HOST_ARCH)),\
-                            $(wildcard ../arkui/frameworks/base),\
-                            $(shell command -v cmake 2>/dev/null)),1,0)
+ifeq ($(ACE_BUILD),auto)
+    ACE_BUILD := $(if $(wildcard ../arkui/include/arkui.h),1,0)
 endif
-ACE_HOST_DIR ?= ../ace-host
-ACE_BUILD_DIR ?= $(ACE_HOST_DIR)/build-codeos
-ACE_ELF = $(ACE_BUILD_DIR)/ace_codeos_elf
 ACE_PROGS = $(if $(filter 1,$(ACE_BUILD)),ace-layout)
 ACE_ELF_COPY = $(addprefix userspace/,$(ACE_PROGS))
+ACE_ELF = $(firstword $(ACE_ELF_COPY))
 
-USER_PROGS = init shell csh zircapp zircon-notify zircon-clock zircon-info apk-parser android-container android-apps code-music audio-demo linux-runner crosvm-launcher ncvm ld-codeos terminal syscall_test openweb wineserver wine-runner linux-probe run-as dnslookup leveltest netbeam android-launcher android-clock android-calculator android-settings android-dialer android-music android-browser android-camera android-calendar android-keyboard chromium-launcher offline-ide $(BAS_PROGS) $(ACE_PROGS)
+# zircapp needs the Zircon submodule, which is optional on a plain clone.
+# Userspace/Makefile omits the binary when it is absent, so keep the kernel's
+# embedded program list in step rather than embedding a file that was never
+# built.
+ZC_MAIN_SRC   = ../Zircon/pkgs/core/base/zircapp/src/zircapp.c
+ZIRCAPP_PROG  = $(if $(wildcard $(ZC_MAIN_SRC)),zircapp)
+
+USER_PROGS = init shell csh $(ZIRCAPP_PROG) zircon-notify zircon-clock zircon-info apk-parser android-container android-apps code-music audio-demo linux-runner crosvm-launcher ncvm ld-codeos terminal syscall_test openweb wineserver wine-runner linux-probe run-as dnslookup leveltest netbeam android-launcher android-clock android-calculator android-settings android-dialer android-music android-browser android-camera android-calendar android-keyboard chromium-launcher offline-ide $(BAS_PROGS) $(ACE_PROGS)
 USER_ELF = $(addprefix userspace/,$(USER_PROGS))
 BAS_ELF = $(addprefix userspace/,$(BAS_PROGS))
 
@@ -475,6 +475,26 @@ ifeq ($(ARCH),arm64)
     OBJ_ALL  := $(filter-out ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o,$(SRC_C:.c=.o)) \
                 $(SRC_CXX:.cpp=.o) $(SRC_ASM:.S=.o) \
                 $(KPRINTF_OBJ) $(JENGINE_OBJ) $(OW_ENGINE_OBJ)
+endif
+
+# The Qt6 desktop is optional on x86_64 too: its prebuilt static archives are
+# not always checked out (a plain clone has the headers and panel sources but
+# no libQt6Core.a/libQt6Gui.a/libQt6Widgets.a).  Without them the final link
+# cannot resolve Qt symbols, so drop the panels and their libraries.  The
+# kernel already declares the four qt6_panels_* entry points weak in
+# kernel/desktop.cpp, so qt_desktop_init() then returns 0 and main.c falls
+# back to the console shell instead of failing the build.  A full checkout
+# with all three archives keeps the exact previous Qt-linked image.
+ifneq ($(ARCH),arm64)
+QT6_CORE_ARCHIVES = $(wildcard $(QT6_SYSROOT)/lib/libQt6Core.a \
+                                $(QT6_SYSROOT)/lib/libQt6Gui.a \
+                                $(QT6_SYSROOT)/lib/libQt6Widgets.a)
+ifneq ($(words $(QT6_CORE_ARCHIVES)),3)
+QT6_OBJS :=
+QT6_LIBS :=
+QT6_PANELS_STAMP :=
+endif
+endif
 
 $(KPRINTF_OBJ): kernel/kprintf.c
 	$(CC) $(CFLAGS) -std=gnu23 -c $< -o $@
@@ -486,7 +506,6 @@ $(OW_ENGINE_OBJ): ../pkgs/core/openweb/src/ow_engine.c
 	$(CC) $(CFLAGS) -std=gnu23 -c $< -o $@
 
 -include $(wildcard $(KPRINTF_OBJ:.o=.d) $(JENGINE_OBJ:.o=.d) $(OW_ENGINE_OBJ:.o=.d))
-endif
 
 # ── Rust backend selection ──
 # Both architectures link the two Rust archives when USE_RUST=1.  On x86_64 the
@@ -516,7 +535,7 @@ ifneq ($(filter $(RUST_FALLBACK_OBJ),$(RUST_LINK)),)
 endif
 
 .PHONY: all clean check run run-qemu iso arm64 arm64-run arm64-run-nographic arm64-run-display arm64-run-input sign-efi signed-iso run-sb sb-vars install-image install install-device run-installed
-.PHONY: codec-check codec-fuzz-check apk-parser-check ncvm-check jengine-check cursor-check rust-target-check
+.PHONY: codec-check codec-fuzz-check apk-parser-check ncvm-check jengine-check cursor-check rust-target-check pmm-check
 
 all: $(USER_ELF) $(TARGET) $(FLAT_BIN)
 
@@ -539,6 +558,13 @@ else
 endif
 endif
 	@echo "Build environment OK ($(CC), $(CXX), $(LD))"
+	@$(MAKE) pmm-check
+
+# Host-side allocator/scheduler checks.  The harness includes the real
+# kernel/pmm.c and runs it against a stubbed kernel environment, then does a
+# freestanding compile of kernel/sched.c; all paths stay inside kernel/.
+pmm-check:
+	@CC=$(CC) python3 scripts/pmm_check.py
 
 # Compile both no-std crates for both kernel triples and pin the Makefile's
 # toolchain/target selection.  Reverts prove the checks are sensitive: an
@@ -547,10 +573,9 @@ endif
 rust-target-check:
 	@python3 scripts/rust_target_check.py
 
-# Build the real ArkUI engine and prove the image payload carries its markers.
-# A skip is printed rather than passing silently: on a cross host without cmake
-# or without the submodule there is no x86_64 libstdc++ to link, and the kernel
-# simply does not embed the ELF.  The boot probe reports the same absence.
+# Build the in-tree ArkUI runtime and prove the image payload carries its
+# markers.  A skip is printed rather than passing silently: ACE_BUILD=0 really
+# leaves /bin/ace-layout out of the image, and the boot probe reports it.
 ace-check:
 ifeq ($(ACE_BUILD),1)
 	$(MAKE) $(ACE_ELF_COPY)
@@ -618,26 +643,11 @@ arm64:
 # move on a real recompile, so the initramfs and the ISO are not churned
 # either.
 # $(BAS_ELF) is filtered out: it has its own recipe below, and a second recipe
-# for the same target would silently win over this one.
-$(filter-out $(BAS_ELF) $(ACE_ELF_COPY),$(USER_ELF)): FORCE
+# for the same target would silently win over this one.  ace-layout is not
+# filtered -- it is a normal userspace program now, built by the rule above
+# from the in-tree ArkUI sources.
+$(filter-out $(BAS_ELF),$(USER_ELF)): FORCE
 	$(MAKE) -C userspace $(notdir $@)
-
-# ArkUI/ACE is built by its own CMake project, not userspace/Makefile: the
-# engine sources are C++ from the arkui submodule and the result is already a
-# static raw-syscall ELF.  userspace/ace-layout is only the stable name the
-# initramfs generator and disk-image population expect.
-$(ACE_ELF_COPY): $(ACE_ELF)
-	@mkdir -p $(dir $@)
-	@cp $< $@
-	@chmod 755 $@
-	@echo "Embedded ArkUI ACE layout engine: $@"
-
-$(ACE_ELF):
-	@echo "Building ArkUI ACE layout engine for CodeOS..."
-	cmake -S $(ACE_HOST_DIR) -B $(ACE_BUILD_DIR)
-	cmake --build $(ACE_BUILD_DIR) --target ace_codeos_elf_build \
-	    -- -j$$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
-	@test -f $@ || { echo "error: cmake did not produce $@"; exit 1; }
 
 # The bas programs are built as a set by one sub-make invocation rather than
 # one per program: each `bas build` compiles the SDK and the platform libc from

@@ -2372,7 +2372,7 @@ static void cmd_bas(int argc, char **argv) {
  * userspace program. */
 static void cmd_ace(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "help") == 0) {
-        kprintf("ArkUI/ACE layout engine from the OpenHarmony ace_engine tree.\n");
+        kprintf("In-tree ArkUI/ACE runtime from the /arkui directory.\n");
         kprintf("usage: ace [layout]\n");
         kprintf("       ace help\n");
         return;
@@ -2387,7 +2387,7 @@ static void cmd_ace(int argc, char **argv) {
     int is_dir;
     if (fs_resolve(path, &is_dir) < 0 || is_dir) {
         kprintf("ace: %s is not in this image\n", path);
-        kprintf("the engine needs cmake and arkui at build time\n");
+        kprintf("the engine is built from /arkui into /bin/ace-layout\n");
         return;
     }
 

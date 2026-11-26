@@ -253,6 +253,12 @@ int input_available(void) {
     return input_count;
 }
 
+int input_peek_event(input_event_t *event) {
+    if (input_count == 0) return 0;
+    *event = input_queue[input_head];
+    return 1;
+}
+
 int input_get_event(input_event_t *event) {
     if (input_count == 0) return 0;
     *event = input_queue[input_head];

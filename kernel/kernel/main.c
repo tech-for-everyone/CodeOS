@@ -30,6 +30,7 @@
 #include "../drivers/nic.h"
 #include "../drivers/zircon_ipc.h"
 
+#include "fb_desktop.h"
 #include "mm.h"
 #include "pmm.h"
 #include "vmm.h"
@@ -397,6 +398,11 @@ static void zircon_ui_pump(void) {
         /* Poll PS/2 + USB input (keyboard + mouse) */
         extern void input_poll(void);
         input_poll();
+
+        /* Draw the fallback desktop chrome and claim desktop shortcuts.
+         * Peeking at the queue means only Super+A is consumed here; ordinary
+         * keystrokes still reach the shell's line editor. */
+        fb_desktop_tick();
 
         /* Update cursor position from mouse */
         extern int mouse_get_x(void);
@@ -809,12 +815,12 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         }
     }
 
-    /* ArkUI/ACE: run the real engine ELF that ace-host built from arkui/.
-     * This is the live caller that keeps the engine in the linked image and
-     * proves the embedded /bin/ace-layout works on this kernel.  As with bas,
-     * the probe is compiled unconditionally and reports its own absence: a
-     * conditional define would leave stale code in the image after cmake or
-     * the arkui submodule appears. */
+    /* ArkUI/ACE: run the in-tree runtime ELF built by userspace/Makefile from
+     * the checked-in arkui/ sources.  This is the live caller that keeps the
+     * engine in the linked image and proves the embedded /bin/ace-layout works
+     * on this kernel.  As with bas, the probe is compiled unconditionally and
+     * reports its own absence; ACE_BUILD=0 leaves the ELF out of the image,
+     * and this probe says so rather than silently passing. */
     {
         extern int ace_probe_run(void);
         extern int ace_probe_finished(void);
@@ -925,6 +931,16 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         bootsplash_set_progress(100, "Ready!");
         bootsplash_finish();
         qt_desktop_run();
+    }
+    if (has_fb && !boot_zircon_init[0]) {
+        /* Qt did not take over (this build has no Qt static archives) or the
+         * no-desktop entry was chosen.  The pump drives the framebuffer
+         * desktop chrome + Super+A launcher and gives the user-window bridge
+         * a 60 Hz tick to create and blit client windows.  Without it `ace`
+         * only prints geometry: its WM paint commands would never reach the
+         * screen and the fallback desktop would have no ACE UI entry point. */
+        extern int sched_create_thread(const char *name, void (*entry)(void));
+        sched_create_thread("fb-ui", zircon_ui_pump);
     }
 
     /* Fallback: kernel console shell — show the framebuffer cursor. */
