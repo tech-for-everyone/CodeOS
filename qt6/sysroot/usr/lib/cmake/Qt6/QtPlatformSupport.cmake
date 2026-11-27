@@ -1,7 +1,7 @@
 # Copyright (C) 2022 The Qt Company Ltd.
 # SPDX-License-Identifier: BSD-3-Clause
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "CodeOS")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(LINUX 1)
 else()
     set(LINUX 0)

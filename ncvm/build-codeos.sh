@@ -32,7 +32,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 QEMU_SRC="${NCVM_QEMU_SRC:-./src/qemu}"
-QEMU_TAG="${NCVM_QEMU_TAG:-v11.1.2}"
+QEMU_TAG="${NCVM_QEMU_TAG:-v10.2.4}"
 # nproc is Linux-only; macOS/Termux provide getconf, with a 1-CPU fallback.
 JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}"
 TARGET="${1:-all}"
@@ -114,15 +114,25 @@ bootstrap() {
 build_target() { # $1 = arch (x86_64|aarch64), $2 = target-list, $3 = device set
     local arch="$1" tlist="$2" devset="$3"
     if have "$arch"; then
-        echo "==> Building ncvm-${arch} (${devset} only, Rust device handler)"
-        require_rust
+        # Only the x86_64/q35 build uses the Rust ncvm portal device.  The
+        # aarch64 build (virt + Raspberry Pi) has no Rust devices, so skip
+        # the toolchain check there and build a pure C emulator.
+        local rust_arg=""
+        if [ "$arch" = "x86_64" ]; then
+            echo "==> Building ncvm-${arch} (${devset} only, Rust device handler)"
+            require_rust
+            rust_arg="--enable-rust"
+        else
+            echo "==> Building ncvm-${arch} (${devset} only, no Rust devices)"
+        fi
         if [ ! -f "build-${arch}/build.ninja" ]; then
+            mkdir -p "build-${arch}"
             (cd "build-${arch}" && "../$QEMU_SRC/configure" \
                 --target-list="$tlist" \
                 --without-default-devices \
                 --with-devices-"$arch"="$devset" \
                 --disable-werror \
-                --enable-rust \
+                $rust_arg \
                 --prefix="$PWD/../install-${arch}")
         fi
         (cd "build-${arch}" && ninja -j"$JOBS" "qemu-system-$arch")
@@ -166,12 +176,21 @@ build_target aarch64  aarch64-softmmu  codeos
 install_runner
 
 # ── 2. Data dir so the copied binaries find BIOS/EDK2 from bin/ ────────────
-# QEMU resolves its data dir relative to the executable (bin/../share/qemu);
-# the x86 install carries the full firmware set (incl. EDK2 for aarch64).
-if have x86_64 && [ ! -e share/qemu ]; then
-    echo "==> Linking share/qemu -> install-x86_64/share/qemu"
-    mkdir -p share
-    ln -s "$PWD/install-x86_64/share/qemu" share/qemu
+# QEMU resolves its data dir relative to the executable (bin/../share/qemu).
+# Prefer the x86 install (full firmware set) when both targets are built;
+# otherwise point at whichever target we just installed.
+if [ ! -e share/qemu ]; then
+    data_src=""
+    if [ -d install-x86_64/share/qemu ]; then
+        data_src="install-x86_64/share/qemu"
+    elif [ -d install-aarch64/share/qemu ]; then
+        data_src="install-aarch64/share/qemu"
+    fi
+    if [ -n "$data_src" ]; then
+        echo "==> Linking share/qemu -> $data_src"
+        mkdir -p share
+        ln -s "$PWD/$data_src" share/qemu
+    fi
 fi
 
 echo "Done: $PWD/bin/ncvm-x86_64 $PWD/bin/ncvm-aarch64 $PWD/bin/ncvm"

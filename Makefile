@@ -46,7 +46,7 @@ NETBEAM_KEY_PASSWORD ?=
 .PHONY: gtk6 gtk6-glib gtk6-check gtk6-clean
 .PHONY: gtk6-all gtk6-gtk4 gtk6-gtk4-check
 .PHONY: bas bas-check bas-target-check swift-check vsnprintf-check device-check hid-parser-check xhci-trb-check rtl8139-rx-check rtl8169-desc-check move-on-check apk-parser-check openweb-check
-.PHONY: ace-check ace-boot-check ace-wm-check
+.PHONY: ace-check ace-boot-check ace-wm-check ace-qt-check
 .PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check
 
 all: kernel
@@ -267,6 +267,13 @@ ace-boot-check:
 ace-wm-check:
 	@printf "$(CYAN)$(BOLD)==> Checking ArkUI/ACE in a live window...$(RESET)\n"
 	@python3 kernel/scripts/ace_wm_check.py
+
+# The canonical Qt desktop has its own Super+A tile/shortcut.  It only exists
+# in images built after qt6/build-qt6.sh installed the static archives; the
+# framebuffer check above covers checkouts without them.
+ace-qt-check:
+	@printf "$(CYAN)$(BOLD)==> Checking ArkUI/ACE in the Qt desktop...$(RESET)\n"
+	@python3 kernel/scripts/ace_wm_check.py --qt
 
 # kernel/userspace/lib/stdio.c is the freestanding libc every CodeOS
 # userspace program formats through, and its vsnprintf had to be fixed to
@@ -669,7 +676,7 @@ qt6-configure:
 
 qt6-build-full:
 	@printf "$(CYAN)$(BOLD)==> Building Qt6 from source (this takes a while)...$(RESET)\n"
-	cd qt6 && ./build-qt6.sh all
+	cd qt6 && ./build-qt6.sh build install
 	@printf "$(GREEN)Qt6 built$(RESET)\n"
 
 qt6-all: qt6 qt6-download qt6-configure qt6-build-full

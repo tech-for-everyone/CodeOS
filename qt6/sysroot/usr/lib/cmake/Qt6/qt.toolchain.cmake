@@ -22,13 +22,11 @@ if($ENV{_QT_TOOLCHAIN_VARS_INITIALIZED})
 endif()
 
 
-get_filename_component(__qt_initially_configured_toolchain_file
-                       "${CMAKE_CURRENT_LIST_DIR}/../../../../../cmake/codeos-toolchain.cmake"
-                       ABSOLUTE)
+set(__qt_initially_configured_toolchain_file "/mnt/projects/CodeOS/qt6/cmake/codeos-toolchain.cmake")
 set(__qt_chainload_toolchain_file "${__qt_initially_configured_toolchain_file}")
 
 if(NOT QT_QMAKE_TARGET_MKSPEC)
-    set(QT_QMAKE_TARGET_MKSPEC codeos-g++ CACHE STRING "")
+    set(QT_QMAKE_TARGET_MKSPEC linux-clang CACHE STRING "")
 endif()
 
 if(NOT "${QT_CHAINLOAD_TOOLCHAIN_FILE}" STREQUAL "")

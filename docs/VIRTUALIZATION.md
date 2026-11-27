@@ -189,6 +189,27 @@ and the guest stays serial-only there.
 real FDT/Pi discovery sources on the host; it is wired into the root
 `make check`. It skips gracefully when `dtc` is not installed.
 
+### ncvm (in-tree minimal QEMU)
+
+The bundled `ncvm/` fork also boots the Pi image. Its aarch64 emulator keeps
+both `virt` and the raspi machines; build it once with:
+
+```sh
+cd ncvm && bash build-codeos.sh aarch64
+```
+
+Then either let the launcher find the kernel/DTB automatically:
+
+```sh
+./ncvm/bin/ncvm --pi 3b        # or 4b / zero2w
+```
+
+or use the binary directly with the same manual command as above (replacing
+`qemu-system-aarch64` with `ncvm/bin/ncvm-aarch64`). The Rust ncvm portal
+device is x86_64-only, so the aarch64 build is pure C. QEMU v10.2.4 needs
+`CONFIG_OR_IRQ=y` and `CONFIG_UNIMP=y` in addition to `CONFIG_RASPI=y` —
+both are set in `ncvm/configs/devices/aarch64-softmmu/codeos.mak`.
+
 ## 3. VirtualBox
 
 ```sh
@@ -233,7 +254,9 @@ Check that you used `-machine virt` with the default
 `codeos-1-kernel-arm64.flat.bin`. Its hardcoded device addresses are only
 valid for that machine type. To boot a raspi machine, use the separate
 `codeos-1-kernel-rpi.flat.bin` image plus an explicit `-dtb` (see above).
-QEMU raspi3b requires `-m 1G` and raspi4b requires `-m 2G`.
+QEMU raspi3b requires `-m 1G` and raspi4b requires `-m 2G`. Use
+`qemu-system-aarch64`; VirtualBox on an x86_64 host cannot boot an AArch64
+`kernel8.img`, so it is not a fallback for these images.
 
 **No virtio tablet/keyboard events**
 Use `arm64-run-input`, and make sure the build includes `arch/arm64/input.o`

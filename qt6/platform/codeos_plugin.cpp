@@ -462,7 +462,14 @@ void CodeOSIntegration::pollInput() {
                 case 0x89: qt_key = Qt::Key_Insert; break;   // KEY_INS
                 case 0x8A: qt_key = Qt::Key_Meta; break;     // KEY_SUPER
                 default:
-                    if (ev.key >= 32 && ev.key <= 126)
+                    if (ev.key >= 'a' && ev.key <= 'z')
+                        /* Qt key codes use upper-case values for letters even
+                         * when the produced text is lower-case (e.g. Key_A
+                         * with text "a").  The kernel delivers raw ASCII, so
+                         * map it here; otherwise global shortcuts such as
+                         * Meta+A never match Qt::Key_A. */
+                        qt_key = (Qt::Key)(ev.key - ('a' - 'A'));
+                    else if (ev.key >= 32 && ev.key <= 126)
                         qt_key = (Qt::Key)ev.key; // ASCII printable
                     else if (ev.key == '\n')
                         qt_key = Qt::Key_Return;
@@ -493,12 +500,11 @@ void CodeOSIntegration::pollInput() {
              * (except for shortcut chords, which must not produce text). */
             QString kkey_text;
             if (!(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
-                && qt_key >= 0x20 && qt_key <= 0x7e)
-                kkey_text = QChar((ushort)qt_key);
+                && ev.key >= 0x20 && ev.key <= 0x7e)
+                kkey_text = QChar((ushort)ev.key);
             QWindowSystemInterface::handleKeyEvent(
                 ktarget, 0, QEvent::KeyPress, qt_key, mods,
                 kkey_text);
-            kprintf("POST key=%d mods=%d tgt=%p\n", qt_key, (int)mods, (void*)ktarget);
         } else if (ev.type == 2) {
             static int last_buttons = 0;
             Qt::MouseButtons buttons;

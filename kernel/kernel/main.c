@@ -925,6 +925,11 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         fb_cursor_init();
     }
     if (boot_no_desktop && has_fb) {
+        /* Arm the user-window bridge here too: the framebuffer fallback has
+         * its own Super+A launcher that runs /bin/ace-layout, and the payload
+         * needs fds 3/4 to open a window.  The Qt path arms it above. */
+        extern void user_wm_init(void);
+        user_wm_init();
         /* Clear the splash so the shell has the framebuffer to itself. */
         bootsplash_finish();
     } else if (has_fb && qt_desktop_init()) {

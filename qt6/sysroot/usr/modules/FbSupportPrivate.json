@@ -9,7 +9,7 @@
             "name": "CodeOS",
             "version": null,
             "compiler_id": "GNU",
-            "compiler_version": "16.1.0",
+            "compiler_version": "16.2.0",
             "targets": [
                 {
                     "static": true,

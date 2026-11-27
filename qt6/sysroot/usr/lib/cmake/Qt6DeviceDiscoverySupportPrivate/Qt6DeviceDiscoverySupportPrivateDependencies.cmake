@@ -29,7 +29,8 @@ endif()
 
 
 # note: _third_party_deps example: "ICU\\;FALSE\\;1.0\\;i18n uc data;ZLIB\\;FALSE\\;\\;"
-set(__qt_DeviceDiscoverySupportPrivate_third_party_deps "")
+set(__qt_DeviceDiscoverySupportPrivate_third_party_deps "Libudev\;FALSE\;\;\;")
+set(__qt_DeviceDiscoverySupportPrivate_third_party_package_Libudev_provided_targets "PkgConfig::Libudev")
 
 if(__qt_DeviceDiscoverySupportPrivate_third_party_deps)
     _qt_internal_find_third_party_dependencies("DeviceDiscoverySupportPrivate" __qt_DeviceDiscoverySupportPrivate_third_party_deps)

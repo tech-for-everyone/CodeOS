@@ -2,24 +2,6 @@
     {
         "classes": [
             {
-                "className": "QDeviceDiscoveryDummy",
-                "lineNumber": 22,
-                "object": true,
-                "qualifiedClassName": "QDeviceDiscoveryDummy",
-                "superClasses": [
-                    {
-                        "access": "public",
-                        "name": "QDeviceDiscovery"
-                    }
-                ]
-            }
-        ],
-        "inputFile": "qdevicediscovery_dummy_p.h",
-        "outputRevision": 69
-    },
-    {
-        "classes": [
-            {
                 "className": "QDeviceDiscovery",
                 "enums": [
                     {
@@ -95,6 +77,33 @@
             }
         ],
         "inputFile": "qdevicediscovery_p.h",
+        "outputRevision": 69
+    },
+    {
+        "classes": [
+            {
+                "className": "QDeviceDiscoveryUDev",
+                "lineNumber": 23,
+                "object": true,
+                "qualifiedClassName": "QDeviceDiscoveryUDev",
+                "slots": [
+                    {
+                        "access": "private",
+                        "index": 0,
+                        "lineNumber": 33,
+                        "name": "handleUDevNotification",
+                        "returnType": "void"
+                    }
+                ],
+                "superClasses": [
+                    {
+                        "access": "public",
+                        "name": "QDeviceDiscovery"
+                    }
+                ]
+            }
+        ],
+        "inputFile": "qdevicediscovery_udev_p.h",
         "outputRevision": 69
     }
 ]

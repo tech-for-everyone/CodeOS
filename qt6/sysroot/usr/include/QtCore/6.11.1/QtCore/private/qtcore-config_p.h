@@ -35,7 +35,7 @@
 
 #define QT_FEATURE_journald -1
 
-#define QT_FEATURE_system_libb2 -1
+#define QT_FEATURE_system_libb2 1
 
 #define QT_FEATURE_linkat -1
 
@@ -107,7 +107,7 @@
 
 #define QT_FEATURE_ctf -1
 
-#define QT_FEATURE_forkfd_pidfd 1
+#define QT_FEATURE_forkfd_pidfd -1
 
 #define QT_FEATURE_poll_exit_on_error -1
 

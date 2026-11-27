@@ -1,0 +1,29 @@
+[
+    {
+        "classes": [
+            {
+                "className": "QTsLibMouseHandler",
+                "lineNumber": 27,
+                "object": true,
+                "qualifiedClassName": "QTsLibMouseHandler",
+                "slots": [
+                    {
+                        "access": "private",
+                        "index": 0,
+                        "lineNumber": 36,
+                        "name": "readMouseData",
+                        "returnType": "void"
+                    }
+                ],
+                "superClasses": [
+                    {
+                        "access": "public",
+                        "name": "QObject"
+                    }
+                ]
+            }
+        ],
+        "inputFile": "qtslib_p.h",
+        "outputRevision": 69
+    }
+]

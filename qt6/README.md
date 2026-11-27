@@ -84,19 +84,27 @@ make qt6          # or: cd qt6 && mkdir build && cd build && cmake .. && make
 
 ### Cross-compile Qt6 from source:
 ```bash
-make qt6-download    # Download Qt6 source (~1GB)
-make qt6-configure   # Configure with CodeOS toolchain
-make qt6-build-full  # Build Qt6 (takes a while)
+make qt6-download    # Download and verify qtbase 6.11.1
+make qt6-configure   # Build host tools and configure the CodeOS target
+make qt6-build-full  # Build and install the static archives
 ```
 
 Or step-by-step:
 ```bash
 cd qt6 && ./build-qt6.sh download
-cd qt6 && ./build-qt6.sh sysroot
-cd qt6 && ./build-qt6.sh mkspec
+cd qt6 && ./build-qt6.sh host
 cd qt6 && ./build-qt6.sh configure
 cd qt6 && ./build-qt6.sh build
+cd qt6 && ./build-qt6.sh install
 ```
+
+`build-qt6.sh` uses `cmake/codeos-toolchain.cmake` and
+`cmake/qt6-override.cmake`. It forces Qt's bundled `md4c` because the host
+`md4c` version is older than the Markdown dialect Qt 6.11 expects. It installs
+`libQt6Core.a`, `libQt6Gui.a` and
+`libQt6Widgets.a` into `qt6/sysroot/usr/lib`; those archives are gitignored,
+and `kernel/Makefile` enables the real Qt panels only when all three exist.
+The source/host/target trees live in the ignored `qt6/.qt6-build/` directory.
 
 ## Qt6 Features Disabled
 - Threading (single-threaded on CodeOS)

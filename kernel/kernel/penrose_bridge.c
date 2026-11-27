@@ -17,6 +17,19 @@
 
 #include <string.h>
 
+extern uint64_t timer_get_milliseconds(void);
+
+/* Rust's compositor reads this from C to publish frame pacing statistics.
+ * Report the delta since the previous call; the first frame reports zero. */
+uint64_t prs_frame_elapsed_us(void)
+{
+    static uint64_t last_ms;
+    uint64_t now_ms = timer_get_milliseconds();
+    uint64_t elapsed_us = (now_ms - last_ms) * 1000;
+    last_ms = now_ms;
+    return elapsed_us;
+}
+
 #define PRS_XS_MAX 32
 
 typedef struct {

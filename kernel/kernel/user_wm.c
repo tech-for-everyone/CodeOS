@@ -84,6 +84,7 @@ static uw_client_t uw_clients[UW_MAX_CLIENTS];
 static uw_win_t    uw_windows[UW_MAX_WINDOWS];
 static int uw_ready;
 static int uw_inited;
+static int uw_qt_mode;
 
 static lvgl_wm_t uw_wm;
 static int uw_wm_init_done;
@@ -302,14 +303,24 @@ static void uw_window_panel_size(const uw_win_t *w, int *pw, int *ph) {
     *ph = w->h * s;
 }
 
-/* Place the window in the middle of the panel, at its scaled size. */
+/* Place the window in the middle of the usable panel, at its scaled size.
+ * The fallback desktop reserves a top bar and a dock; centering against the
+ * whole framebuffer would let a tall window cover the dock and undo the UI
+ * work.  When no console viewport is set this is the old full-screen centre. */
 static void uw_window_center(uw_win_t *w, int fb_w, int fb_h) {
     int pw, ph;
     uw_window_panel_size(w, &pw, &ph);
+    int top = 0, bottom = 0;
+    fb_get_text_viewport(&top, &bottom);
+    int safe_h = fb_h - top - bottom;
+
     w->x = (fb_w - pw) / 2;
-    w->y = (fb_h - ph) / 2;
+    if (safe_h > 0 && ph <= safe_h)
+        w->y = top + (safe_h - ph) / 2;
+    else
+        w->y = (fb_h - ph) / 2;
     if (w->x < 0) w->x = 0;
-    if (w->y < 0) w->y = 0;
+    if (w->y < top) w->y = top;
 }
 
 /* The panel's backdrop.
@@ -391,9 +402,11 @@ static void uw_raw_tick(void) {
     int fb_w = (int)fb_getwidth();
     int fb_h = (int)fb_getheight();
 
-    /* clear backdrop once on first tick (bootsplash_finish leaves C_BASE) */
+    /* clear backdrop once on first tick (bootsplash_finish leaves C_BASE).
+     * The Qt desktop already paints its own backdrop; clearing it here would
+     * erase the menubar and dock. */
     static int backdrop_done = 0;
-    if (!backdrop_done) {
+    if (!uw_qt_mode && !backdrop_done) {
         fb_fill(UW_BACKDROP);
         backdrop_done = 1;
     }
@@ -474,10 +487,24 @@ static void uw_raw_tick(void) {
     uw_unlock();
 }
 
+void user_wm_set_qt_mode(int on) { uw_qt_mode = on ? 1 : 0; }
+
+void user_wm_present_qt(void) {
+    if (!uw_ready || !uw_qt_mode) return;
+    uw_lock();
+    /* Windowland just repainted the frame, so every live surface has to be
+     * copied again even if its own dirty bit was already cleared. */
+    for (int i = 0; i < UW_MAX_WINDOWS; i++)
+        if (uw_windows[i].used && uw_windows[i].have_canvas)
+            uw_windows[i].dirty = 1;
+    uw_unlock();
+    uw_raw_tick();
+}
+
 void user_wm_tick(void) {
     if (!uw_ready) return;
 
-    if (!lvgl_port_ready()) {
+    if (!lvgl_port_ready() || uw_qt_mode) {
         uw_raw_tick();
         return;
     }
@@ -725,8 +752,10 @@ int user_wm_msg_in(int pid, const void *buf, int len) {
         }
         c->win = w->handle;
 
-        /* In raw mode, create the window and queue CONN event synchronously */
-        if (!lvgl_port_ready()) {
+        /* In raw mode (also forced by the Qt desktop), create the window and
+         * queue CONN event synchronously.  The LVGL path defers creation to a
+         * tick that the Qt event loop does not run. */
+        if (!lvgl_port_ready() || uw_qt_mode) {
             /* center the window on the framebuffer, at its scaled size */
             int fb_w = (int)fb_getwidth();
             int fb_h = (int)fb_getheight();

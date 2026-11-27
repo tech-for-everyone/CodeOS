@@ -19,6 +19,9 @@ void fb_clear(void);
 void fb_scroll(void);
 void fb_setfg(uint32_t color);
 void fb_setbg(uint32_t color);
+/* ARM64 drives its own compositor and has no console viewport; report a
+ * full-screen safe area so shared presenters need no architecture branch. */
+void fb_get_text_viewport(int *top_px, int *bottom_px);
 uint32_t fb_getwidth(void);
 uint32_t fb_getheight(void);
 uint32_t fb_getpitch(void);

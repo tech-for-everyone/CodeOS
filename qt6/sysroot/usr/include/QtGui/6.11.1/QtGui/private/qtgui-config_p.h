@@ -21,13 +21,13 @@
 
 #define QT_FEATURE_vxworksevdev -1
 
-#define QT_FEATURE_freetype -1
+#define QT_FEATURE_freetype 1
 
 #define QT_FEATURE_system_freetype -1
 
 #define QT_FEATURE_fontconfig -1
 
-#define QT_FEATURE_harfbuzz -1
+#define QT_FEATURE_harfbuzz 1
 
 #define QT_FEATURE_system_harfbuzz -1
 
@@ -53,7 +53,7 @@
 
 #define QT_FEATURE_vnc -1
 
-#define QT_FEATURE_mtdev -1
+#define QT_FEATURE_mtdev 1
 
 #define QT_FEATURE_vkgen 1
 
@@ -83,21 +83,21 @@
 
 #define QT_FEATURE_eglfs_x11 -1
 
-#define QT_FEATURE_gif -1
+#define QT_FEATURE_gif 1
 
 #define QT_FEATURE_ico 1
 
-#define QT_FEATURE_jpeg -1
+#define QT_FEATURE_jpeg 1
 
 #define QT_FEATURE_system_jpeg -1
 
-#define QT_FEATURE_png -1
+#define QT_FEATURE_png 1
 
 #define QT_FEATURE_system_png -1
 
 #define QT_FEATURE_imageio_text_loading 1
 
-#define QT_FEATURE_tslib -1
+#define QT_FEATURE_tslib 1
 
 #define QT_FEATURE_tuiotouch -1
 

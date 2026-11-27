@@ -36,6 +36,12 @@ int  user_wm_active(int pid);
 int  user_wm_msg_in(int pid, const void *buf, int len);
 int  user_wm_events_out(int pid, void *buf, int max);
 
+/* The Qt desktop drives its own compositor frame.  In that mode user windows
+ * are blitted directly onto the framebuffer after each frame instead of being
+ * delegated to LVGL (whose tick loop the Qt desktop does not run). */
+void user_wm_set_qt_mode(int on);
+void user_wm_present_qt(void);
+
 /* Compositor-side entry points (called from the LVGL input read callbacks,
  * i.e. on the desktop thread every frame). */
 void user_wm_tick(void);

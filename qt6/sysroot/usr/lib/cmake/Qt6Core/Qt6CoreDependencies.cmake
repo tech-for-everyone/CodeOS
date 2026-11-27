@@ -29,9 +29,10 @@ endif()
 
 
 # note: _third_party_deps example: "ICU\\;FALSE\\;1.0\\;i18n uc data;ZLIB\\;FALSE\\;\\;"
-set(__qt_Core_third_party_deps "WrapZLIB\;FALSE\;\;\;;WrapAtomic\;FALSE\;\;\;;WrapPCRE2\;FALSE\;\;\;")
+set(__qt_Core_third_party_deps "WrapZLIB\;FALSE\;\;\;;WrapAtomic\;FALSE\;\;\;;Libb2\;FALSE\;\;\;;WrapPCRE2\;FALSE\;\;\;")
 set(__qt_Core_third_party_package_WrapZLIB_provided_targets "WrapZLIB::WrapZLIB")
 set(__qt_Core_third_party_package_WrapAtomic_provided_targets "WrapAtomic::WrapAtomic")
+set(__qt_Core_third_party_package_Libb2_provided_targets "Libb2::Libb2")
 set(__qt_Core_third_party_package_WrapPCRE2_provided_targets "WrapPCRE2::WrapPCRE2")
 
 if(__qt_Core_third_party_deps)

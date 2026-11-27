@@ -28,6 +28,11 @@ int fb_init(uint64_t addr, uint32_t w, uint32_t h, uint32_t pitch, uint32_t bpp,
     return 1;
 }
 
+void fb_get_text_viewport(int *top_px, int *bottom_px) {
+    if (top_px) *top_px = 0;
+    if (bottom_px) *bottom_px = 0;
+}
+
 uint32_t fb_getwidth(void) { return fb_w; }
 uint32_t fb_getheight(void) { return fb_h; }
 uint32_t fb_getpitch(void) { return fb_pitch; }

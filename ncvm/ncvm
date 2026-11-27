@@ -24,6 +24,7 @@
 #   ncvm --uefi              use UEFI firmware if available
 #   ncvm -a                  boot aarch64 (virt machine)
 #   ncvm -a --os codeos      boot CodeOS/Zircon arm64
+#   ncvm --pi 3b|4b|zero2w   boot Raspberry Pi (DTB auto-found)
 #   ncvm -- <args>           pass extra args straight to QEMU
 #   ncvm --help
 #
@@ -49,6 +50,7 @@ OS="${NCVM_OS:-auto}"
 UEFI=0
 KERNEL=""
 INITRD=""
+PI_MODEL=""
 EXTRA=()
 
 usage() {
@@ -68,6 +70,9 @@ Options:
   -c <cores>         CPU cores (default: 2)
   -n                 Headless mode (serial on stdio)
   -a                 Use aarch64/ARM64 (virt machine)
+  --pi <model>       Boot Raspberry Pi: 3b (raspi3b), 4b (raspi4b),
+                     zero2w (raspi3b + Zero 2 W DTB). Finds kernel8.img
+                     and the matching DTB from the CodeOS tree.
   --uefi             Use UEFI firmware (OVMF/edk2) if available
   --kernel <path>    Boot kernel directly (aarch64 or custom)
   --initrd <path>    Initrd for direct kernel boot
@@ -78,7 +83,10 @@ Examples:
   ncvm --os alpine --iso alpine.iso       # Boot Alpine Linux
   ncvm --os linux --iso debian.iso -m 4G  # Boot Debian with more RAM
   ncvm --disk ubuntu.qcow2                # Boot from disk
-  ncvm -a --os codeos                     # Boot CodeOS ARM64
+  ncvm -a --os codeos                     # Boot CodeOS ARM64 (virt)
+  ncvm --pi 3b                            # Boot CodeOS on raspi3b
+  ncvm --pi 4b                            # Boot CodeOS on raspi4b
+  ncvm --pi zero2w                        # Boot with Zero 2 W DTB
 
 Environment:
   NCVM_OS            Default OS profile
@@ -96,6 +104,8 @@ while [ $# -gt 0 ]; do
               CPUS="$2"; shift 2 ;;
         -n)   HEADLESS=1; shift ;;
         -a)   ARCH="aarch64"; shift ;;
+        --pi) [ $# -ge 2 ] || { echo "ncvm: --pi needs a model (3b|4b|zero2w)" >&2; exit 1; }
+              PI_MODEL="$2"; ARCH="aarch64"; shift 2 ;;
         --os) [ $# -ge 2 ] || { echo "ncvm: --os needs a value" >&2; exit 1; }
               OS="$2"; shift 2 ;;
         --iso) [ $# -ge 2 ] || { echo "ncvm: --iso needs a path" >&2; exit 1; }
@@ -157,6 +167,31 @@ find_arm64_kernel() {
                 "$HOME/Projects/CodeOS/kernel/codeos-1-kernel-arm64.bin" \
                 "$SELF_DIR/../kernel/codeos-1-kernel-arm64.bin" \
                 "$SELF_DIR/../../kernel/codeos-1-kernel-arm64.bin"; do
+        [ -n "$cand" ] && [ -f "$cand" ] && { echo "$cand"; return 0; }
+    done
+    return 1
+}
+
+find_rpi_kernel() {
+    local cand
+    for cand in "$PWD/codeos-1-kernel-rpi.flat.bin" \
+                "$PWD/kernel8.img" \
+                "$HOME/CodeOS/kernel/codeos-1-kernel-rpi.flat.bin" \
+                "$HOME/Projects/CodeOS/kernel/codeos-1-kernel-rpi.flat.bin" \
+                "$SELF_DIR/../kernel/codeos-1-kernel-rpi.flat.bin" \
+                "$SELF_DIR/../../kernel/codeos-1-kernel-rpi.flat.bin"; do
+        [ -n "$cand" ] && [ -f "$cand" ] && { echo "$cand"; return 0; }
+    done
+    return 1
+}
+
+find_rpi_dtb() { # $1 = dtb filename (e.g. raspi3b.dtb)
+    local cand
+    for cand in "$PWD/dts/$1" \
+                "$HOME/CodeOS/kernel/dts/$1" \
+                "$HOME/Projects/CodeOS/kernel/dts/$1" \
+                "$SELF_DIR/../kernel/dts/$1" \
+                "$SELF_DIR/../../kernel/dts/$1"; do
         [ -n "$cand" ] && [ -f "$cand" ] && { echo "$cand"; return 0; }
     done
     return 1
@@ -275,7 +310,7 @@ if [ "$ARCH" = "x86_64" ]; then
                 -device virtio-rng-pci
                 -device virtio-balloon-pci
             )
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=virtio 2>/dev/null || -drive file="$DISK",format=raw,if=virtio)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=virtio")
             [ -n "$ISO" ] && QEMU_ARGS+=(-boot order=d -cdrom "$ISO")
             ;;
         debian|ubuntu|fedora|rhel|centos)
@@ -306,7 +341,7 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
             QEMU_ARGS+=(
                 -vga virtio
-                -display gtk,gl=on 2>/dev/null || -vga std
+                -vga std
                 -m "$MEM"
                 -smp "$CPUS"
                 -serial stdio
@@ -317,7 +352,7 @@ if [ "$ARCH" = "x86_64" ]; then
                 -device virtio-tablet-pci
                 -device virtio-keyboard-pci
             )
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=virtio 2>/dev/null || -drive file="$DISK",format=raw,if=virtio)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=virtio")
             [ -n "$ISO" ] && QEMU_ARGS+=(-boot order=d -cdrom "$ISO")
             ;;
         freebsd|openbsd|netbsd)
@@ -335,7 +370,7 @@ if [ "$ARCH" = "x86_64" ]; then
                 -netdev user,id=net0,hostfwd=tcp::2222-:22
                 -device ahci,id=ahci
             )
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=none,id=disk 2>/dev/null || -drive file="$DISK",format=raw,if=none,id=disk -device ide-hd,drive=disk,bus=ahci.0)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=none,id=disk" -device ide-hd,drive=disk,bus=ahci.0)
             [ -n "$ISO" ] && QEMU_ARGS+=(-boot order=d -cdrom "$ISO")
             ;;
         windows)
@@ -376,7 +411,7 @@ if [ "$ARCH" = "x86_64" ]; then
                 -device intel-hda
                 -device hda-duplex
             )
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=virtio 2>/dev/null || -drive file="$DISK",format=raw,if=ide)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=ide")
             [ -n "$ISO" ] && QEMU_ARGS+=(-boot order=d -cdrom "$ISO")
             ;;
         haiku)
@@ -416,14 +451,47 @@ if [ "$ARCH" = "x86_64" ]; then
                 -netdev user,id=net0
                 -device e1000,netdev=net0
             )
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=virtio 2>/dev/null || -drive file="$DISK",format=raw,if=ide)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=ide")
             [ -n "$ISO" ] && QEMU_ARGS+=(-boot order=d -cdrom "$ISO")
             [ -n "$KERNEL" ] && QEMU_ARGS+=(-kernel "$KERNEL")
             [ -n "$INITRD" ] && QEMU_ARGS+=(-initrd "$INITRD")
             ;;
     esac
 else
-    # aarch64: virt machine
+    # aarch64: Raspberry Pi or virt machine
+    if [ -n "$PI_MODEL" ]; then
+        # Pi machines need their own kernel and an explicit DTB.  QEMU raspi
+        # does not generate an FDT, so we pass the checked-in DTB fixture.
+        local_m=""
+        local_cpu=""
+        local_dtb=""
+        case "$PI_MODEL" in
+            3b|raspi3b|zero2w)
+                local_m="raspi3b"; local_cpu="cortex-a53"; MEM="1G"
+                local_dtb="raspi3b.dtb"
+                [ "$PI_MODEL" = "zero2w" ] && local_dtb="raspberrypi-zero2w.dtb"
+                ;;
+            4b|raspi4b)
+                local_m="raspi4b"; local_cpu="cortex-a72"; MEM="2G"
+                local_dtb="raspi4b.dtb"
+                ;;
+            *)
+                echo "ncvm: unknown Pi model '$PI_MODEL' (use 3b, 4b, or zero2w)" >&2
+                exit 1
+                ;;
+        esac
+        QEMU_ARGS+=(-machine "$local_m" -cpu "$local_cpu" -m "$MEM" -serial stdio -display none)
+        KRN="$(find_rpi_kernel || true)"
+        [ -z "$KRN" ] || KERNEL="$KRN"
+        [ -n "$KERNEL" ] && QEMU_ARGS+=(-kernel "$KERNEL") || {
+            echo "ncvm: no Pi kernel found (build: make -C kernel ARCH=arm64 PLATFORM=rpi all)" >&2
+            exit 1
+        }
+        DTB="$(find_rpi_dtb "$local_dtb" || true)"
+        [ -z "$DTB" ] || QEMU_ARGS+=(-dtb "$DTB")
+        # Pi firmware boots with MMU off in EL2/EL1; TCG only, no KVM.
+        : # (no virtio/ramfb here -- the Pi image uses the VideoCore mailbox)
+    else
     QEMU_ARGS+=(-machine virt -cpu max -m "$MEM" -smp "$CPUS" -serial stdio)
     case "$OS" in
         codeos)
@@ -442,17 +510,18 @@ else
             QEMU_ARGS+=(-device ramfb -device virtio-net-pci,netdev=net0 -netdev user,id=net0 -device virtio-rng-pci)
             [ -n "$KERNEL" ] && QEMU_ARGS+=(-kernel "$KERNEL")
             [ -n "$INITRD" ] && QEMU_ARGS+=(-initrd "$INITRD")
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=virtio 2>/dev/null || -drive file="$DISK",format=raw,if=virtio)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=virtio")
             [ -n "$ISO" ] && QEMU_ARGS+=(-drive file="$ISO",format=raw,if=none,id=cdrom -device virtio-scsi-device -device scsi-cd,drive=cdrom -boot d)
             ;;
         *)
             QEMU_ARGS+=(-device ramfb -netdev user,id=net0 -device virtio-net-pci,netdev=net0)
             [ -n "$KERNEL" ] && QEMU_ARGS+=(-kernel "$KERNEL")
             [ -n "$INITRD" ] && QEMU_ARGS+=(-initrd "$INITRD")
-            [ -n "$DISK" ] && QEMU_ARGS+=(-drive file="$DISK",format=qcow2,if=virtio 2>/dev/null || -drive file="$DISK",format=raw,if=virtio)
+            [ -n "$DISK" ] && QEMU_ARGS+=(-drive "file=$DISK,if=virtio")
             [ -n "$ISO" ] && QEMU_ARGS+=(-drive file="$ISO",format=raw,if=none,id=cdrom -device virtio-scsi-device -device scsi-cd,drive=cdrom -boot d)
             ;;
     esac
+    fi
 fi
 
 # acceleration: KVM only accelerates the host's own arch (x86_64 here);

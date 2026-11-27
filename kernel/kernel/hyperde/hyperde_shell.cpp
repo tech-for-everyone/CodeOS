@@ -237,7 +237,7 @@ extern "C" void hyperde_shell_pump(void *wm){
     CM_WMv=wm;
     if (!FB_Wv){ FB_Wv=fb_getwidth(); FB_Hv=fb_getheight(); if(!FB_Wv) return; }
     uint32_t w=FB_Wv,h=FB_Hv;
-    int pitch=fb_get_pitch(); uint32_t row = pitch>0? (uint32_t)pitch/4 : w;
+    int pitch=fb_get_pitch(); uint64_t row = pitch>0? (uint32_t)pitch/4 : w;
     uint32_t *buf=fb_get_active_buffer(); if(!buf) return;
     render_windows(buf,row,w,h);
     /* simple dirty tracking by time */
@@ -453,11 +453,11 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
     /* stats right: compact segments */
     int cpu=cpu_percent(); int mem=hyperde_shell_mem_mb();
     uint8_t sb[40]; size_t sn=0;
-    const char *pfx="CPU "; while(*pfx) sb[sn++]=*pfx++; sn+=fmt_int(cpu,0,sb+sn,sizeof(sb)-sn); sb[sn++]='%';
-    sb[sn++]=' '; sb[sn++]=0xC2; sb[sn++]=0xB7; sb[sn++]=' '; /* middle dot utf8 bytes - but draw_text skips >=0x80; use space/dot */
-    sn-=3; sb[sn++]=' '; sb[sn++]=' '; sb[sn++]=' ';
-    const char *mfx="MEM "; while(*mfx) sb[sn++]=*pfx?*pfx:0; /* oops - fix below in logic? easier: rebuild */
-    (void)sn;
-    sn=0; const char *a="CPU "; while(*a) sb[sn++]=*a++; sn+=fmt_int(cpu,0,sb+sn,sizeof(sb)-sn); sb[sn++]='%'; sb[sn++]=' '; sb[sn++]=' '; const char *b="MEM "; while(*b) sb[sn++]=*b++; sn+=fmt_int(mem,0,sb+sn,sizeof(sb)-sn); sb[sn++]='M';
+    /* The old draft built a throwaway string here whose "MEM " loop never
+     * advanced the pointer.  LLVM proved that infinite loop, deleted the
+     * epilogue after the inlined pmm_count_used() call, and the next frame's
+     * ret consumed a spilled local as its return address.  Build the string
+     * once, directly. */
+    const char *a="CPU "; while(*a) sb[sn++]=*a++; sn+=fmt_int(cpu,0,sb+sn,sizeof(sb)-sn); sb[sn++]='%'; sb[sn++]=' '; sb[sn++]=' '; const char *b="MEM "; while(*b) sb[sn++]=*b++; sn+=fmt_int(mem,0,sb+sn,sizeof(sb)-sn); sb[sn++]='M';
     hyperde_draw_text(buf,stride,w,h,(int64_t)w - (int64_t)sn*10 - 80, mid-4, sb,sn,PAL.sub,1,0xFF);
 }

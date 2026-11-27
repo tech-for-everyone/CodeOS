@@ -46,6 +46,12 @@ void fb_clear(void);
 void fb_scroll(void);
 void fb_setfg(uint32_t color);
 void fb_setbg(uint32_t color);
+/* Confine the text console to a pixel viewport, leaving the top and bottom
+ * strips for persistent desktop chrome.  Pass 0/0 to restore full-screen
+ * console behaviour.  fb_get_text_viewport() lets a presenter place content
+ * inside the same safe area. */
+void fb_set_text_viewport(int top_px, int bottom_px);
+void fb_get_text_viewport(int *top_px, int *bottom_px);
 void fb_move_cursor(int row, int col);
 void fb_write_at(int row, int col, const char *s);
 void fb_write_styled(int row, int col, const char *s, uint32_t fg, uint32_t bg);

@@ -9,3 +9,5 @@ QT.widgets_private.uses =
 QT.widgets_private.module_config = v2 staticlib internal_module
 QT.widgets_private.enabled_features = style-fusion style-windows effects widgettextcontrol
 QT.widgets_private.disabled_features = gtk3 style-mac style-windowsvista style-windows11 style-android
+QMAKE_INCDIR_GTK3 = /usr/include/gtk-3.0 /usr/include/pango-1.0 /usr/include/cloudproviders /usr/include/cairo /usr/include/gdk-pixbuf-2.0 /usr/include/glycin-2 /usr/include/at-spi2-atk/2.0 /usr/include/at-spi-2.0 /usr/include/atk-1.0 /usr/include/dbus-1.0 /usr/lib/dbus-1.0/include /usr/include/fribidi /usr/include/pixman-1 /usr/include/harfbuzz /usr/include/freetype2 /usr/include/libpng16 /usr/include/gio-unix-2.0 /usr/include/glib-2.0 /usr/lib/glib-2.0/include /usr/include/libmount /usr/include/blkid /usr/include/sysprof-6
+QMAKE_LIBS_GTK3 = -lz glib-2.0 gobject-2.0 gio-2.0 -lharfbuzz -lcairo pango-1.0 atk-1.0 gdk_pixbuf-2.0 -lcairo-gobject pangocairo-1.0 -lgdk-3 -lgtk-3

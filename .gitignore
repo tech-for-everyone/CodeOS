@@ -33,6 +33,7 @@ __pycache__/
 *.dll
 qt6/sysroot/usr/lib/*.a
 qt6/sysroot/usr/lib/*.o
+qt6/.qt6-build/
 kernel/codeos-1*.bin
 kernel/codeos-1*.iso
 kernel/disk.img

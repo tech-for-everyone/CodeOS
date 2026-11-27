@@ -26,6 +26,7 @@ import sys
 import tempfile
 import time
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 # The probe's own lines, then the engine's report.  These are literal strings
@@ -55,8 +56,9 @@ SHELL_NEEDLES = ["ACEOS layout begin", "ACEOS PASS: 0 failure(s)"]
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--iso", default="codeos-1.0.iso")
-    ap.add_argument("--disk", default="disk.img")
+    KERNEL_DIR = os.path.dirname(HERE)
+    ap.add_argument("--iso", default=os.path.join(KERNEL_DIR, "codeos-1.0.iso"))
+    ap.add_argument("--disk", default=os.path.join(KERNEL_DIR, "disk.img"))
     ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--negate", action="store_true")
     args = ap.parse_args()

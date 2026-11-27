@@ -1,7 +1,12 @@
 # CodeOS configuration for aarch64-softmmu
 
-# Boards: only virt machine remains.
+# Boards: virt + Raspberry Pi (raspi0/1ap/2b/3ap/3b/4b).
 CONFIG_ARM_VIRT=y
+CONFIG_RASPI=y
+# QEMU's CONFIG_RASPI forgets to select OR_IRQ; the BCM2835/2838
+# peripheral models create OR-gated IRQ splitters unconditionally.
+CONFIG_OR_IRQ=y
+CONFIG_UNIMP=y
 
 # Not selected by default for TCG-enabled builds; we want none of the
 # extra 32-bit boards.
@@ -28,7 +33,6 @@ CONFIG_NETDUINO2=n
 CONFIG_NETDUINOPLUS2=n
 CONFIG_OLIMEX_STM32_H405=n
 CONFIG_MPS2=n
-CONFIG_RASPI=n
 CONFIG_DIGIC=n
 CONFIG_SABRELITE=n
 CONFIG_EMCRAFT_SF2=n
@@ -39,7 +43,7 @@ CONFIG_FSL_IMX6UL=n
 CONFIG_ALLWINNER_H3=n
 CONFIG_VMAPPLE=n
 
-# Kept devices (virt machine):
+# Kept devices (virt machine + Pi peripherals):
 CONFIG_PCI_DEVICES=y
 CONFIG_E1000_PCI=y
 CONFIG_VIRTIO_NET=y

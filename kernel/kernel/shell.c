@@ -102,6 +102,13 @@ static int find_user(const char *name) {
 
 /* ---------- hybrid serial + PS/2 input ---------- */
 
+/* The fallback desktop owns Super+key shortcuts.  The shell shares the
+ * generic input queue with that pump, and can win the race to a shortcut's
+ * 'a' event; echoing it at the prompt left a stray character behind every
+ * Super+A launch.  Drop Super-modified keys here while leaving the keyboard
+ * driver's own event ring for the desktop's shortcut detector. */
+#define INPUT_MOD_SUPER 8
+
 static int input_getchar(void) {
     input_event_t ev;
     int spins = 0;
@@ -116,7 +123,8 @@ static int input_getchar(void) {
         if (input_get_event(&ev) && ev.type == INPUT_EVENT_KEY) {
             if (mouse_available())
                 fb_cursor_invalidate();
-            return ev.data.key.key;
+            if (!(ev.data.key.modifiers & INPUT_MOD_SUPER))
+                return ev.data.key.key;
         }
         if (++spins > 1000) {
             spins = 0;
@@ -159,6 +167,7 @@ int shell_kbhit(void) {
     input_event_t ev;
     if (input_get_event(&ev) && ev.type == INPUT_EVENT_KEY) {
         if (mouse_available()) fb_cursor_invalidate();
+        if (ev.data.key.modifiers & INPUT_MOD_SUPER) return 0;
         return ev.data.key.key;
     }
     return 0;

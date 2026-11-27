@@ -16,6 +16,20 @@ static uint32_t fg_color = 0xFFFFFFFF;
 static uint32_t bg_color = 0xFF000000;
 static int cur_x = 0, cur_y = 0;
 static int char_w = 8, char_h = 16;
+/* Pixel rows reserved for desktop chrome.  The console never paints or
+ * scrolls through them, so a bar/dock drawn by the fallback desktop survives
+ * shell output.  0/0 is the original full-screen console. */
+static int text_top_px = 0, text_bottom_px = 0;
+
+/* Console coordinates are viewport-relative: callers such as the shell and
+ * editor ask for row 0, which is the first row below the top bar.  Keep the
+ * translation in one place so every text primitive agrees. */
+static int text_top_row(void) { return text_top_px / char_h; }
+
+static int text_rows_in_viewport(void) {
+    int usable = (int)fb.height - text_top_px - text_bottom_px;
+    return usable > 0 ? usable / char_h : 0;
+}
 
 /* Xserver screen (replaces raw backbuffer) */
 static xs_screen_t *xs_screen = 0;
@@ -122,6 +136,8 @@ int fb_init(uint64_t addr, uint32_t width, uint32_t height,
     fb.bpp = (uint8_t)bpp;
     fb.type = (uint8_t)type;
     fb_initialized = 1;
+    text_top_px = 0;
+    text_bottom_px = 0;
     cur_x = 0;
     cur_y = 0;
     fg_color = 0xFFFFFFFF;
@@ -316,7 +332,9 @@ void fb_drawchar(int x, int y, char c, uint32_t fg, uint32_t bg) {
 void fb_putchar(char c) {
     if (!fb_initialized) return;
     int cols = (int)(fb.width / char_w);
-    int rows = (int)(fb.height / char_h);
+    int top_row = text_top_row();
+    int rows = text_rows_in_viewport();
+    if (rows <= 0) return;
 
     if (c == '\n') { cur_x = 0; cur_y++; goto check_scroll; }
     if (c == '\r') { cur_x = 0; return; }
@@ -328,9 +346,9 @@ void fb_putchar(char c) {
 check_wrap:
     if (cur_x >= cols) { cur_x = 0; cur_y++; }
 check_scroll:
-    if (cur_y >= rows) {
+    if (cur_y >= top_row + rows) {
         fb_scroll();
-        cur_y = rows - 1;
+        cur_y = top_row + rows - 1;
     }
 }
 
@@ -340,14 +358,30 @@ void fb_write(const char *s) {
 
 extern "C" extern "C" void fb_clear(void) {
     if (!fb_initialized) return;
-    fb_fill(bg_color);
-    cur_x = 0;
-    cur_y = 0;
+    int rows = text_rows_in_viewport();
+    if (rows > 0) {
+        /* Only the console viewport belongs to text.  The strips above and
+         * below it are desktop chrome and must survive a clear. */
+        fb_fillrect(0, text_top_px, fb.width, rows * char_h, bg_color);
+        cur_x = 0;
+        cur_y = text_top_row();
+    } else {
+        fb_fill(bg_color);
+        cur_x = 0;
+        cur_y = 0;
+    }
 }
 
 void fb_scroll(void) {
     if (!fb_initialized) return;
-    int rows = fb.height / char_h;
+    int top_row = text_top_row();
+    int rows = text_rows_in_viewport();
+    if (rows <= 0) return;
+
+    /* Scroll only text rows.  Scrolling the whole panel used to lift the
+     * desktop dock and a client window off the screen whenever the shell
+     * printed one line too many. */
+    int y0 = top_row * char_h;
     int copy_h = (rows - 1) * char_h;
     uint8_t *base = (uint8_t*)fb_get_active_buffer();
     int pitch = (int)fb.pitch;
@@ -356,8 +390,8 @@ void fb_scroll(void) {
     if (bpp_bytes < 3) bpp_bytes = 4;
 
     for (int r = 0; r < copy_h; r++) {
-        uint8_t *dst = base + r * pitch;
-        uint8_t *src = base + (r + char_h) * pitch;
+        uint8_t *dst = base + (y0 + r) * pitch;
+        uint8_t *src = base + (y0 + r + char_h) * pitch;
         for (int c = 0; c < w; c++) {
             for (int b = 0; b < bpp_bytes; b++)
                 dst[c * bpp_bytes + b] = src[c * bpp_bytes + b];
@@ -365,8 +399,8 @@ void fb_scroll(void) {
     }
 
     uint32_t color_word = bg_color;
-    for (int r = copy_h; r < (int)fb.height; r++) {
-        uint8_t *line = base + r * pitch;
+    for (int r = copy_h; r < rows * char_h; r++) {
+        uint8_t *line = base + (y0 + r) * pitch;
         for (int c = 0; c < w; c++) {
             line[c * bpp_bytes + 0] = color_word & 0xFF;
             line[c * bpp_bytes + 1] = (color_word >> 8) & 0xFF;
@@ -379,21 +413,55 @@ void fb_scroll(void) {
 
 void fb_setfg(uint32_t color) { fg_color = color; }
 void fb_setbg(uint32_t color) { bg_color = color; }
+
+void fb_set_text_viewport(int top_px, int bottom_px) {
+    if (!fb_initialized) return;
+    if (top_px < 0) top_px = 0;
+    if (bottom_px < 0) bottom_px = 0;
+    int max_reserved = (int)fb.height / 2 - char_h;
+    if (max_reserved < 0) max_reserved = 0;
+    if (top_px > max_reserved) top_px = max_reserved;
+    if (bottom_px > max_reserved) bottom_px = max_reserved;
+    text_top_px = top_px - (top_px % char_h);
+    text_bottom_px = bottom_px - (bottom_px % char_h);
+    cur_x = 0;
+    cur_y = text_top_row();
+
+    /* The boot log was written before the desktop existed.  Clear it so the
+     * framed console starts with an empty content area; after this point the
+     * serial log is the authoritative copy of those early lines. */
+    int rows = text_rows_in_viewport();
+    if (rows > 0)
+        fb_fillrect(0, text_top_px, fb.width, rows * char_h, bg_color);
+}
+
+void fb_get_text_viewport(int *top_px, int *bottom_px) {
+    if (top_px) *top_px = text_top_px;
+    if (bottom_px) *bottom_px = text_bottom_px;
+}
+
 uint32_t fb_getwidth(void) { return fb.width; }
 uint32_t fb_getheight(void) { return fb.height; }
-int fb_get_rows(void) { return (int)(fb.height / char_h); }
+int fb_get_rows(void) {
+    int rows = text_rows_in_viewport();
+    return rows > 0 ? rows : (int)(fb.height / char_h);
+}
 int fb_get_cols(void) { return (int)(fb.width / char_w); }
-void fb_move_cursor(int row, int col) { cur_x = col; cur_y = row; }
+void fb_move_cursor(int row, int col) {
+    cur_x = col;
+    cur_y = text_top_row() + row;
+}
 void fb_write_at(int row, int col, const char *s) {
     int old_x = cur_x, old_y = cur_y;
-    cur_x = col; cur_y = row;
+    fb_move_cursor(row, col);
     while (*s) fb_putchar(*s++);
     cur_x = old_x; cur_y = old_y;
 }
 void fb_fill_row(int row) {
     if (!fb_initialized) return;
     pm_composite_rect(fb_get_active_buffer(), fb_pixstride(), fb_clip(),
-                      0, row * char_h, (int)fb.width, char_h, bg_color);
+                      0, (text_top_row() + row) * char_h,
+                      (int)fb.width, char_h, bg_color);
 }
 
 /* ---- software cursor ---- */
@@ -1067,7 +1135,7 @@ void fb_write_styled(int row, int col, const char *s, uint32_t fg, uint32_t bg) 
     int stride = fb_pixstride();
     pm_rect_t clip = fb_clip();
     int x = col * char_w;
-    int y = row * char_h;
+    int y = (text_top_row() + row) * char_h;
     while (*s) {
         pm_composite_glyph(buf, stride, clip, x, y,
                            font8x16[(unsigned char)*s], 8, 16, fg, bg);
@@ -1079,7 +1147,8 @@ void fb_write_styled(int row, int col, const char *s, uint32_t fg, uint32_t bg) 
 void fb_fill_row_bg(int row, uint32_t bg) {
     if (!fb_initialized) return;
     pm_composite_rect(fb_get_active_buffer(), fb_pixstride(), fb_clip(),
-                      0, row * char_h, (int)fb.width, char_h, bg);
+                      0, (text_top_row() + row) * char_h,
+                      (int)fb.width, char_h, bg);
 }
 
 void fb_fillrect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color) {

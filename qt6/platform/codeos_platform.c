@@ -81,9 +81,6 @@ int codeos_platform_poll_input(codeos_input_event_t *ev) {
     if (input_available()) {
         input_event_t kiev;
         if (input_get_event(&kiev) && kiev.type != 0) {
-            kprintf("QPA poll: type=%d key=%d mouse=(%d,%d) btn=%d\n",
-                    kiev.type, kiev.data.key.key,
-                    kiev.data.mouse.x, kiev.data.mouse.y, kiev.data.mouse.buttons);
             if (kiev.type == INPUT_EVENT_KEY) {
                 ev->type = 1;
                 ev->key = kiev.data.key.key;

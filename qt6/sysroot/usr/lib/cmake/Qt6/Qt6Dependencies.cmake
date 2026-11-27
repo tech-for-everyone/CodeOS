@@ -12,8 +12,8 @@ elseif(CMAKE_CROSSCOMPILING OR DEFINED QT_HOST_PATH)
 else()
     set(__qt_platform_requires_host_info_package FALSE)
 endif()
-set(__qt_platform_initial_qt_host_path "/usr")
-set(__qt_platform_initial_qt_host_path_cmake_dir "/usr/lib/cmake")
+set(__qt_platform_initial_qt_host_path "/tmp/opencode/qt-build/host")
+set(__qt_platform_initial_qt_host_path_cmake_dir "/tmp/opencode/qt-build/host/lib/cmake")
 
 _qt_internal_setup_qt_host_path(
     "${__qt_platform_requires_host_info_package}"

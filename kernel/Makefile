@@ -439,7 +439,7 @@ QT6_DIR = ../qt6
 QT6_PANELS_DIR = $(QT6_DIR)/panels
 QT6_SYSROOT = $(QT6_DIR)/sysroot/usr
 GCC_LIBDIR := $(dir $(shell $(CC) -print-libgcc-file-name 2>/dev/null))
-QT6_LIBS = -L$(QT6_SYSROOT)/lib -lQt6Widgets -lQt6Gui -lQt6Core -lQt6BundledPcre2 -lQt6BundledZLIB -lcodeos_fonts -lcodeos_image -L$(GCC_LIBDIR) -lgcc
+QT6_LIBS = -L$(QT6_SYSROOT)/lib -lQt6Widgets -lQt6Gui -lQt6Core -lQt6Concurrent -lQt6BundledHarfbuzz -lQt6BundledFreetype -lQt6BundledLibpng -lQt6BundledLibjpeg -lQt6BundledPcre2 -lQt6BundledZLIB -lcodeos_fonts -lcodeos_image -L$(GCC_LIBDIR) -lgcc
 QT6_APP_OBJS = $(addprefix $(QT6_PANELS_DIR)/, \
     terminal.o app_host.o calc.o settings.o \
     about.o sys_info.o exit.o \
@@ -449,7 +449,7 @@ QT6_APP_OBJS = $(addprefix $(QT6_PANELS_DIR)/, \
 # Qt application sources live in pkgs/extra/qt_apps; their objects remain
 # with the Qt frontend so the linker and incremental builds stay simple.
 
-QT6_OBJS = $(QT6_PANELS_DIR)/codeos_platform.o $(QT6_PANELS_DIR)/codeos_plugin.o $(QT6_PANELS_DIR)/font_embed.o $(QT6_PANELS_DIR)/font_data.o $(QT6_PANELS_DIR)/codeos_fdb.o $(QT6_PANELS_DIR)/moc_qt_panels.o $(QT6_PANELS_DIR)/qt_panels_common.o $(QT6_PANELS_DIR)/qt_panels_shell.o $(QT6_APP_OBJS) $(QT6_PANELS_DIR)/qt_panels_openweb.o $(QT6_PANELS_DIR)/qt_panels_installer.o $(QT6_PANELS_DIR)/qt_panels_lt.o $(QT6_PANELS_DIR)/qt_panels_manager.o $(QT6_PANELS_DIR)/qt_panels_main.o $(QT6_PANELS_DIR)/ow_html.o $(QT6_PANELS_DIR)/openweb_core.o $(QT6_PANELS_DIR)/qt6_got.o $(QT6_PANELS_DIR)/codeos_font.o $(QT6_PANELS_DIR)/codeos_freetype.o $(QT6_PANELS_DIR)/codeos_image.o $(QT6_PANELS_DIR)/codeos_window_manager.o $(QT6_PANELS_DIR)/codeos_file_manager.o $(QT6_PANELS_DIR)/codeos_terminal.o $(QT6_PANELS_DIR)/moc_codeos_window_manager.o $(QT6_PANELS_DIR)/moc_codeos_file_manager.o $(QT6_PANELS_DIR)/moc_codeos_terminal.o
+QT6_OBJS = $(QT6_PANELS_DIR)/codeos_platform.o $(QT6_PANELS_DIR)/codeos_plugin.o $(QT6_PANELS_DIR)/font_embed.o $(QT6_PANELS_DIR)/font_data.o $(QT6_PANELS_DIR)/codeos_fdb.o $(QT6_PANELS_DIR)/moc_qt_panels.o $(QT6_PANELS_DIR)/qt_panels_common.o $(QT6_PANELS_DIR)/qt_panels_shell.o $(QT6_APP_OBJS) $(QT6_PANELS_DIR)/qt_panels_openweb.o $(QT6_PANELS_DIR)/qt_panels_installer.o $(QT6_PANELS_DIR)/qt_panels_lt.o $(QT6_PANELS_DIR)/qt_panels_manager.o $(QT6_PANELS_DIR)/qt_panels_main.o $(QT6_PANELS_DIR)/ow_html.o $(QT6_PANELS_DIR)/openweb_core.o $(QT6_PANELS_DIR)/qt6_got.o $(QT6_PANELS_DIR)/qt6_compat.o $(QT6_PANELS_DIR)/qt6_stdpaths.o $(QT6_PANELS_DIR)/codeos_font.o $(QT6_PANELS_DIR)/codeos_freetype.o $(QT6_PANELS_DIR)/codeos_image.o $(QT6_PANELS_DIR)/codeos_window_manager.o $(QT6_PANELS_DIR)/codeos_file_manager.o $(QT6_PANELS_DIR)/codeos_terminal.o $(QT6_PANELS_DIR)/moc_codeos_window_manager.o $(QT6_PANELS_DIR)/moc_codeos_file_manager.o $(QT6_PANELS_DIR)/moc_codeos_terminal.o
 
 # Panels are built by a sub-make; a stamp file carries its result back to
 # this make so source edits actually trigger recompilation (a bare
@@ -468,7 +468,8 @@ QT6_PANELS_SRC = $(wildcard $(QT6_PANELS_DIR)/*.cpp) \
 # object rule below only fires when an object file is missing entirely.
 QT6_PANELS_STAMP = $(QT6_PANELS_DIR)/.built.stamp
 QT6_PANELS_SRC := $(shell find $(QT6_DIR) ../pkgs/core/panels ../pkgs/extra/qt_apps \
-	\( -name '*.cpp' -o -name '*.c' -o -name '*.h' \) 2>/dev/null) \
+	-path $(QT6_DIR)/.qt6-build -prune -o \
+	\( -name '*.cpp' -o -name '*.c' -o -name '*.h' \) -print 2>/dev/null) \
 	$(QT6_PANELS_DIR)/Makefile
 
 $(QT6_PANELS_STAMP): $(QT6_PANELS_SRC)
@@ -682,17 +683,19 @@ dts/%.dtb: dts/%.dts
 	dtc -I dts -O dtb -o $@ $<
 
 CODEOS_RPI_FLAT = codeos-1-kernel-rpi.flat.bin
+# These targets are invoked without ARCH=arm64, so $(QEMU) is the x86_64 one.
+RPI_QEMU ?= qemu-system-aarch64
 
 arm64-rpi-run:
 	$(MAKE) ARCH=arm64 PLATFORM=rpi $(CODEOS_RPI_FLAT)
 	$(MAKE) rpi-dtb
-	$(QEMU) -machine raspi3b -cpu cortex-a53 -m 1G -serial stdio -display none \
+	$(RPI_QEMU) -machine raspi3b -cpu cortex-a53 -m 1G -serial stdio -display none \
 		-dtb dts/raspi3b.dtb -kernel $(CODEOS_RPI_FLAT)
 
 arm64-rpi4-run:
 	$(MAKE) ARCH=arm64 PLATFORM=rpi $(CODEOS_RPI_FLAT)
 	$(MAKE) rpi-dtb
-	$(QEMU) -machine raspi4b -cpu cortex-a72 -m 2G -serial stdio -display none \
+	$(RPI_QEMU) -machine raspi4b -cpu cortex-a72 -m 2G -serial stdio -display none \
 		-dtb dts/raspi4b.dtb -kernel $(CODEOS_RPI_FLAT)
 
 # Each userspace ELF delegates to userspace/Makefile, which owns the real

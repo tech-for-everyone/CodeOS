@@ -124,7 +124,7 @@ APP_OBJS = terminal.o app_host.o calc.o settings.o \
     sys_mon.o explorer.o \
     netbeam.o ziggy.o notes.o clock.o convert.o devstore.o
 
-OBJS = codeos_platform.o codeos_plugin.o \
+OBJS = codeos_platform.o codeos_plugin.o qt6_compat.o qt6_stdpaths.o \
     qt_panels_common.o qt_panels_shell.o $(APP_OBJS) qt_panels_openweb.o \
     qt_panels_installer.o qt_panels_lt.o qt_panels_manager.o qt_panels_main.o \
     font_embed.o font_data.o moc_qt_panels.o ow_html.o openweb_core.o qt6_got.o \
@@ -149,6 +149,12 @@ codeos_platform.o: $(PLATFORM_DIR)/codeos_platform.c $(PLATFORM_DIR)/codeos_plat
 
 codeos_plugin.o: $(PLATFORM_DIR)/codeos_plugin.cpp $(PLATFORM_DIR)/codeos_plugin.h $(PLATFORM_DIR)/codeos_plugin.moc
 	$(CXX) $(CXXFLAGS) -c $(PLATFORM_DIR)/codeos_plugin.cpp -o $@
+
+qt6_compat.o: qt6_compat.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+qt6_stdpaths.o: qt6_stdpaths.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 qt_panels_common.o: qt_panels_common.cpp qt_panels_common.h
 	$(CXX) $(CXXFLAGS) -c $< -o $@

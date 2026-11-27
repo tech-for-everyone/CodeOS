@@ -29,7 +29,10 @@ endif()
 
 
 # note: _third_party_deps example: "ICU\\;FALSE\\;1.0\\;i18n uc data;ZLIB\\;FALSE\\;\\;"
-set(__qt_Gui_third_party_deps "")
+set(__qt_Gui_third_party_deps "WrapPNG\;FALSE\;\;\;;WrapHarfbuzz\;FALSE\;\;\;;WrapFreetype\;FALSE\;\;\;")
+set(__qt_Gui_third_party_package_WrapPNG_provided_targets "WrapPNG::WrapPNG")
+set(__qt_Gui_third_party_package_WrapHarfbuzz_provided_targets "WrapHarfbuzz::WrapHarfbuzz")
+set(__qt_Gui_third_party_package_WrapFreetype_provided_targets "WrapFreetype::WrapFreetype")
 
 if(__qt_Gui_third_party_deps)
     _qt_internal_find_third_party_dependencies("Gui" __qt_Gui_third_party_deps)

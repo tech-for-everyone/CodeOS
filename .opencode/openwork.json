@@ -6,7 +6,7 @@
     "preset": "starter"
   },
   "authorizedRoots": [
-    "/home/devos2/CodeOS"
+    "/mnt/projects/CodeOS"
   ],
   "reload": null
 }

@@ -8,7 +8,7 @@ script_dir_path=`dirname $0`
 script_dir_path=`(cd "$script_dir_path"; pwd)`
 
 # Try to use original cmake, otherwise to make it relocatable, use any cmake found in PATH.
-original_cmake_path="/usr/bin/cmake"
+original_cmake_path="/home/codeosuser/.local/bin/cmake"
 cmake_path=$original_cmake_path
 if ! test -f "$cmake_path"; then
     cmake_path="cmake"

@@ -3,21 +3,24 @@
 **ncvm** — CodeOS-minimal QEMU fork. Two tiny system emulators built from
 QEMU v10.2.4, stripped to only what CodeOS needs:
 
-| Binary              | Machine                | Purpose                     |
-|---------------------|------------------------|-----------------------------|
-| `bin/ncvm`          | — (launcher)           | `ncvm` CodeOS VM runner     |
-| `bin/ncvm-x86_64`   | q35 only               | CodeOS desktop (x86_64)     |
-| `bin/ncvm-aarch64`  | virt only              | CodeOS / Zircon ARM64       |
+| Binary              | Machine                     | Purpose                     |
+|---------------------|-----------------------------|-----------------------------|
+| `bin/ncvm`          | — (launcher)                | `ncvm` CodeOS VM runner     |
+| `bin/ncvm-x86_64`   | q35 only                    | CodeOS desktop (x86_64)     |
+| `bin/ncvm-aarch64`  | virt + Raspberry Pi         | CodeOS / Zircon ARM64       |
 
 The x86_64 build boots the full CodeOS Limine ISO (SeaBIOS → Limine →
 kernel → Qt6/HyperDE desktop) at 60fps under TCG. The aarch64 build boots
-EDK2 on the virt machine.
+EDK2 on the virt machine, and also boots the Pi `kernel8.img` on QEMU's
+`raspi3b` / `raspi4b` machines with a checked-in DTB. The Rust ncvm portal
+device is x86_64-only; the aarch64 emulator is a pure C build.
 
 ## What is stripped
 
-- Boards: only `q35` (x86_64) and `virt` (aarch64) remain — `pc`, `microvm`,
-  `isapc` and dozens of ARM boards are compiled out via
-  `configs/devices/*/codeos.mak` (`--without-default-devices`).
+- Boards: only `q35` (x86_64) and `virt` + `raspi0/1ap/2b/3ap/3b/4b`
+  (aarch64) remain — `pc`, `microvm`, `isapc` and dozens of other ARM boards
+  are compiled out via `configs/devices/*/codeos.mak`
+  (`--without-default-devices`).
 - Legacy device set removed (FDC, ne2k/pcnet/rtl8139, ac97/sb16, uhci/ohci,
   cirrus-vga, PIIX IDE, ...).
 - Kept devices: e1000 + virtio-net, USB-EHCI/XHCI + HID (tablet/kbd), ICH9
@@ -87,6 +90,8 @@ way CodeOS expects and launches it.
 ./bin/ncvm -- <qemu args>     # anything after -- goes straight to QEMU
 ./bin/ncvm -a -- -kernel \    # use the aarch64 (virt) binary; attach
   codeos-1-kernel-arm64.bin   # the arm64 kernel ELF (ramfb screen, TCG)
+./bin/ncvm --pi 3b            # boot CodeOS on QEMU raspi3b (serial)
+./bin/ncvm --pi 4b            # boot CodeOS on QEMU raspi4b (serial)
 ```
 
 The preset: q35 machine, std VGA + EDID, USB EHCI + tablet/kbd, e1000
@@ -94,6 +99,9 @@ user-net with `hostfwd tcp::7070-:80` and `tcp::2222-:22`, KVM when
 `/dev/kvm` exists (x86_64 only), threaded TCG otherwise. aarch64 runs
 under TCG with a `ramfb` display, and `-monitor none` keeps the (qemu)
 monitor off stdio for both archs (override: `ncvm -- -monitor stdio`).
+`--pi 3b|4b|zero2w` selects a Pi machine, auto-locates the flat
+`codeos-1-kernel-rpi.flat.bin` kernel and matching DTB, and uses the
+serial console (Pi video goes through the VideoCore mailbox, not ramfb).
 
 The ISO is located automatically (env `NCVM_ISO`, `./codeos-1.0.iso`,
 `../CodeOS/kernel/`, `~/CodeOS/kernel/`, `~/Projects/CodeOS/kernel/`); build
@@ -116,6 +124,7 @@ include/hw/ncvm/ncvm.h                     ncvm portal device header (overlay)
 hw/ncvm/Kconfig                            ncvm portal device Kconfig (overlay)
 rust/hw/ncvm/                              ncvm portal device Rust crate
 src/qemu/                                  QEMU v10.2.4 checkout (gitignored)
+  configs/devices/aarch64-softmmu/codeos.mak  virt + raspi machines
 build-<arch>/  install-<arch>/  bin/       build outputs (gitignored)
 share/qemu                                 firmware data used by bin/ (gitignored)
 ```

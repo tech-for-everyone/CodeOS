@@ -4,4 +4,4 @@
 script_dir_path=`dirname $0`
 script_dir_path=`(cd "$script_dir_path"; pwd)`
 
-/usr/lib/qt6/bin/qmake6 -qtconf "$script_dir_path/target_qt.conf" $*
+/tmp/opencode/qt-build/host/bin/qmake6 -qtconf "$script_dir_path/target_qt.conf" $*

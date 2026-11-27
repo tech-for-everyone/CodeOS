@@ -5,11 +5,16 @@ set(__standalone_parts_qt_packages_args
     QT_MODULE_PACKAGES
         ZlibPrivate
         Core
+        PngPrivate
+        JpegPrivate
+        FreetypePrivate
+        HarfbuzzPrivate
         Concurrent
         Gui
         Widgets
         DeviceDiscoverySupportPrivate
         FbSupportPrivate
+        InputSupportPrivate
 
 )
 qt_internal_find_standalone_parts_qt_packages(__standalone_parts_qt_packages_args)

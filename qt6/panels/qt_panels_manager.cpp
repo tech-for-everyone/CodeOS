@@ -43,6 +43,7 @@ extern "C" {
 #include "timer.h"
 #include "kprintf.h"
 #include "fb.h"
+#include "user_wm.h"
 #include "hyperde.h"
 #include "version.h"
 #include "mm.h"
@@ -208,6 +209,12 @@ bool QtDesktopManager::init() {
                              "Explorer","Exit","Sys Info","SysMon",
                              "Install CodeOS","LT","NetBeam","Ziggy","Notes","Clock",
                              "Convert","LaunchApp","Android","DevStore","ACE UI"};
+    /* Qt owns the compositor frame, so user-window clients (ACE UI, Android
+     * apps) must be blitted through the raw presenter after each frame.  The
+     * LVGL-backed bridge is only for the fallback desktop, which ticks it
+     * itself; telling the bridge about Qt avoids a create that waits forever
+     * for an LVGL tick that never happens. */
+    user_wm_set_qt_mode(1);
     mouse_set_bounds(sw, sh);
     lvgl_wm_init(&m_wm, sw, sh, 30);
     codeos_font_init();
@@ -285,7 +292,6 @@ void QtDesktopManager::launchApp(int index) {
     /* Dock-only pickers never own a window: just open their overlay. */
     if (index == LAUNCHAPP_INDEX) { toggleLauncher(); return; }
     if (index == ANDROID_INDEX) { toggleLauncherAndroid(); return; }
-    kprintf("NBDEBUG: launchApp idx=%d running=%d\n", index, m_appRunning[index] ? 1 : 0);
     if (m_appRunning[index]) {
         if (m_appWindows[index]) {
             m_appWindows[index]->show();
@@ -751,6 +757,10 @@ void QtDesktopManager::run() {
         /* Windowland owns the whole frame: drain X11 events, apply layout,
          * composite client surfaces, then paint the HyperDE chrome overlay. */
         windowland_frame(&m_wm);
+        /* Windowland repaints the whole frame each pass, so re-present the
+         * raw user windows on top afterwards.  ACE's canvas is already in
+         * its surface; this only puts those pixels back after the compositor. */
+        user_wm_present_qt();
         updater_tick();
         updater_t *s = updater_get_state();
         bool hasBadge = s->update_pending || (s->state == UPDATER_UPDATE_AVAILABLE);

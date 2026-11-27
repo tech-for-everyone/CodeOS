@@ -5,11 +5,11 @@
 
 #define QT_FEATURE_emojisegmenter 1
 
-#define QT_FEATURE_freetype -1
+#define QT_FEATURE_freetype 1
 
 #define QT_FEATURE_fontconfig -1
 
-#define QT_FEATURE_harfbuzz -1
+#define QT_FEATURE_harfbuzz 1
 
 #define QT_FEATURE_opengles2 -1
 
@@ -120,13 +120,8 @@
 #define QT_FEATURE_waylandscanner 1
 
 #define QT_NO_ACCESSIBILITY_ATSPI_BRIDGE 1
-#define QT_NO_FREETYPE 1
 #define QT_NO_FONTCONFIG 1
-#define QT_NO_HARFBUZZ 1
 #define QT_NO_OPENGL 1
 #define QT_NO_EGL 1
-#define QT_NO_IMAGEFORMAT_GIF
-#define QT_NO_IMAGEFORMAT_JPEG 1
-#define QT_NO_IMAGEFORMAT_PNG
 
 #endif // QT_FEATURES_Gui_src_gui_qtgui_config_h_H
