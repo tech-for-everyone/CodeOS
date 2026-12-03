@@ -81,7 +81,7 @@ set(QT_INSTALL_CI_FILES OFF CACHE BOOL
 set(QT_WILL_INSTALL ON CACHE BOOL
     "Boolean indicating if doing a Qt prefix build (vs non-prefix build)." FORCE)
 
-set(QT_SOURCE_TREE "/tmp/opencode/qt-build/qtbase-everywhere-src-6.11.1" CACHE PATH
+set(QT_SOURCE_TREE "/mnt/projects/CodeOS/qt6/.qt6-build/qtbase-everywhere-src-6.11.1" CACHE PATH
 "A path to the source tree of the previously configured QtBase project." FORCE)
 
 # Propagate decision of building tests and examples to other repositories.

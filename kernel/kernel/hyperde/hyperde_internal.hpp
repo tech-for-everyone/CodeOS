@@ -60,10 +60,25 @@ struct Palette {
     uint32_t accent, green, text, sub;
     uint32_t glass_top, glass_bot, glass_alpha;
     uint32_t focused_border, normal_border, border_width, bar_h;
+    /* Extended chrome colours so a theme can repaint the rail and window
+     * bands, not just the accent. */
+    uint32_t bar_bg, title_bg, title_dim, sep;
+    uint32_t close, shadow, highlight, dim;
 };
 
 extern "C" const Palette *hyperde_pal(void);
 extern "C" void hyperde_palette_load_config(void);
+
+/* Named HyperDE palette presets (see hyperde_theme.cpp). */
+extern "C" uint32_t hyperde_theme_count(void);
+extern "C" const char *hyperde_theme_name_at(uint32_t idx);
+extern "C" const char *hyperde_theme_default_name(void);
+extern "C" int hyperde_theme_lookup(const char *name, Palette *out);
+
+/* Active selection, applied to the live Palette. */
+extern "C" const char *hyperde_shell_theme_name(void);
+extern "C" int hyperde_shell_set_theme(const char *name);
+extern "C" const char *hyperde_shell_next_theme(void);
 extern "C" uint32_t hyperde_scancode_to_key_pub(uint32_t sc);
 
 /* shared primitives implemented in hyperde_shell.cpp */

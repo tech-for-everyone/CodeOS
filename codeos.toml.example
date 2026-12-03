@@ -1,0 +1,44 @@
+# CodeOS configuration (copy to codeos.toml)
+#
+# Everything here is optional.  A profile supplies defaults for every key, so
+# the smallest useful file is just:
+#
+#     profile = "desktop"
+#
+# Precedence: command-line flags > CODEOS_* environment variables > this file >
+# profile defaults.  Run `./codeos config --show` to see the effective values,
+# or `./codeos config` for a guided wizard.
+#
+# Profiles: desktop (recommended), minimal, developer, server, custom.
+# `custom` supplies no defaults, so it must pin every key below.
+
+profile = "desktop"
+# arch = "x86_64"          # x86_64 or arm64
+# jobs = "auto"            # parallel jobs, or a number
+
+[build]
+# rust = true            # Rust OpenWeb backend (falls back to C when absent)
+# ace = true             # ArkUI/ACE UI layer
+# clean = false          # run `make clean` before building
+
+[run]
+# memory = "12G"         # QEMU guest RAM
+# cpus = 4               # QEMU guest CPUs
+# display = "gui"        # gui or serial (serial implies -display none)
+# accel = "auto"         # auto, kvm or tcg
+# network = true         # user-mode networking + port forwards 7070/2222
+# usb = true             # USB tablet/keyboard devices
+# skip_build = false     # boot the existing image without rebuilding
+# disk = ""              # writable ext2 image to attach instead of ./disk.img
+
+[install]
+# kind = "persistent"    # persistent disk install, or live (read-only ISO)
+# size_mb = 512          # total image/partition size
+# boot_size_mb = 128     # FAT32 boot partition size
+# data = true            # create the writable ext2 data partition
+# output = "codeos-installed.img"
+# boot_timeout = 5       # Limine menu timeout in seconds
+# serial = true          # serial console in the bootloader and kernel
+# verify = true          # re-read the written files and check them
+# hostname = "codeos"    # written to /etc/hostname on the data partition
+# locale = "en_US"       # written to /etc/locale.conf

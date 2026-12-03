@@ -115,3 +115,48 @@ shell inside CodeOS.
   because the three Qt6 static archives are absent, so the Qt/HyperDE UI
   changes remain source-verified only here. This is also why the framebuffer
   screenshot has no window chrome to judge.
+
+## Qt 6.11.1 strong desktop link (2026-11-27)
+This supersedes the "archives are absent / source-verified only" state above.
+
+- Verified the Qt 6.11.1 source SHA256
+  `d9594a31228aa23ad6b531719a29b45f0f3989fe6c136d45767ea179f233c1ac`, built
+  matching host tools into `qt6/.qt6-build/host`, then configured, built and
+  installed the target Qt into `qt6/sysroot/usr` from
+  `qt6/.qt6-build/target-build` (1047/1047 build steps). All three required
+  archives now exist and are real `ar` archives:
+  `libQt6Core.a` 189M, `libQt6Gui.a` 341M, `libQt6Widgets.a` 294M. The extra
+  strong-link archives (`Qt6Concurrent`, bundled Harfbuzz/Freetype/Libpng/
+  Libjpeg/Pcre2/ZLIB, `libcodeos_fonts.a`, `libcodeos_image.a`) are present
+  too.
+- Host and target configure force bundled `md4c`
+  (`-DINPUT_libmd4c=qt -DFEATURE_system_textmarkdownreader=OFF`) and disable
+  OpenSSL/network/SQL/DBus. `INPUT_openssl` must be lowercase `no`; uppercase
+  `NO` leaves OpenSSL enabled.
+- `qt6/build-qt6.sh` dispatched only `${1}`, so `build install` silently
+  skipped `install`. It now loops over every stage and rejects unknown stages;
+  `bash -n qt6/build-qt6.sh` passes. The install that populated the sysroot
+  was run as a separate `./build-qt6.sh install` before that fix.
+- `kernel/Makefile` drops `QT6_OBJS`/`QT6_LIBS`/`QT6_PANELS_STAMP` unless all
+  three archives exist. With them present, `make kernel` links the real Qt
+  panels and the full static library group instead of the weak
+  `qt6_panels_*` stubs: `nm` finds defined `QMainWindow`/`qt6_panels_*_cpp`
+  symbols and `nm -u kernel/codeos-1-kernel.bin | grep -c Qt` is 0.
+- `make iso` plus a 45s headless boot (`kernel/scripts/shot.py`) reached
+  `Qt6 Desktop: init`, `Qt6 Desktop: run`, `Qt6: Full desktop running
+  (1280x800)` and `HYPERDE: C++ shell ready`/`HYPERDE: bar #20`, with zero
+  `PF at RIP`, `!!! GP`, `PANIC` or `OWPANIC` lines. Screenshot:
+  `/tmp/codeos-qt-strong2.png`, serial: `/tmp/codeos-qt-strong2.log`.
+- `chrome_check.py --no-demos --family qt --key meta_l+ret` also booted
+  cleanly and launched a Terminal at `@(8,36) 1264x676`, but failed its macOS
+  chrome assertion. This is a pre-existing checker/painter mismatch, not a Qt
+  regression: committed `draw_window_chrome()` (blame `8673e1dc`) draws glyph
+  slots on the RIGHT with close `0x00FF6B7A`, while `chrome_check.py` and
+  `chrome_scan.py` still expect left-side `0xFF5F57/0xFFBD2E/0x28C840`
+  circles. `chrome_scan.py` found no left-side lights in five frames. The UI
+  direction was left unchanged.
+- Quality gates pass: `make kernel`, `make iso`, `make check`,
+  `make pmm-check`, `bash -n qt6/build-qt6.sh`, `git diff HEAD --check`. The
+  parent `Makefile` now has a `pmm-check` alias to `make -C kernel pmm-check`,
+  so the documented root-level command works (previously only the kernel
+  Makefile had the target).

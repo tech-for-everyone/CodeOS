@@ -208,17 +208,30 @@ clean() {
     rm -rf "$BUILD_DIR"
 }
 
-case "${1:-all}" in
-    download)        download ;;
-    sysroot|mkspec)  note "$1 is handled by the CMake toolchain; nothing to do" ;;
-    host)            host_tools ;;
-    configure)       configure ;;
-    build)           build ;;
-    install)         install_qt ;;
-    all)             download; host_tools; configure; build; install_qt ;;
-    clean)           clean ;;
-    *)
-        printf 'usage: %s {download|sysroot|mkspec|host|configure|build|install|all|clean}\n' "$0" >&2
-        exit 2
-        ;;
-esac
+usage() {
+    printf 'usage: %s {download|sysroot|mkspec|host|configure|build|install|all|clean}...\n' "$0" >&2
+}
+
+run_stage() {
+    case "$1" in
+        download)        download ;;
+        sysroot|mkspec)  note "$1 is handled by the CMake toolchain; nothing to do" ;;
+        host)            host_tools ;;
+        configure)       configure ;;
+        build)           build ;;
+        install)         install_qt ;;
+        all)             download; host_tools; configure; build; install_qt ;;
+        clean)           clean ;;
+        *)               usage; exit 2 ;;
+    esac
+}
+
+# Accept several stages in one invocation so Makefile targets can say
+# "./build-qt6.sh build install" instead of silently ignoring "install".
+stages=("$@")
+if ((${#stages[@]} == 0)); then
+    stages=(all)
+fi
+for stage in "${stages[@]}"; do
+    run_stage "$stage"
+done

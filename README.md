@@ -47,6 +47,36 @@ works — not a bajillion distros, one approachable system.
 5. Improve Zircon
 6. Make NCVM based on QEMU's latest release
 
+### Quick start (the easy path)
+
+```sh
+./codeos                 # short getting-started guide
+./codeos doctor          # check the host tools (add --fix to install them)
+./codeos run             # build if needed, then boot in QEMU
+./codeos config          # guided wizard: profile, arch, display, install size
+./codeos install usb     # write a persistent install to a USB disk
+./codeos status          # config, artifacts and host status at a glance
+```
+
+`./codeos` is the supported entry point; the Make targets and `run.sh` below
+remain available for scripting and for the advanced flags they expose.
+
+The defaults come from a profile — `desktop` (recommended), `minimal`,
+`developer`, `server` or `custom` — so the first boot needs no configuration.
+Advanced users can pin any value in `codeos.toml` (start from
+[`codeos.toml.example`](codeos.toml.example)) or override it per invocation:
+
+```sh
+cp codeos.toml.example codeos.toml
+./codeos config --set run.memory=8G --set install.hostname=lab-box
+./codeos run --profile minimal --display serial
+CODEOS_MEMORY=4G ./codeos run
+```
+
+Precedence is **CLI flags > `CODEOS_*` environment > `codeos.toml` > profile
+defaults**. `./codeos config --show` prints the effective result, and
+`./codeos config --reset` removes the local file. `codeos.toml` is gitignored.
+
 ### Dependencies (host)
 
 ```sh

@@ -15,6 +15,7 @@ static uint32_t g_focused_border = 0x0040D9F0;
 static uint32_t g_normal_border = 0x003c3836;
 static uint32_t g_border_width = 2;
 static uint32_t g_panel_height = 28;
+static char g_theme[24] = "signal";
 static int g_blur = 1, g_shadow = 1;
 static uint32_t g_anim_dur = 200;
 static int g_inited;
@@ -24,6 +25,9 @@ static void init_defaults(void){
     for(int i=0;i<9;i++){ g_workspace_names[i][0]='1'+i; g_workspace_names[i][1]=0; }
 }
 static int memeq(const uint8_t *a,const char *b,size_t n){ for(size_t i=0;i<n;i++) if(a[i]!=(uint8_t)b[i]) return 0; return 1; }
+static int ident_char(uint8_t c){
+    return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';
+}
 static uint32_t parse_hex(const uint8_t *s, size_t len){
     if(len<7||s[0]!='#') return 0;
     uint32_t v=0; for(size_t i=1;i<len && i<9;i++){ uint8_t c=s[i],h;
@@ -34,12 +38,34 @@ static uint32_t parse_hex(const uint8_t *s, size_t len){
 }
 
 extern "C" int hyperde_config_backend(void){ init_defaults(); return (int)g_backend; }
+extern "C" const char *hyperde_config_theme(void){ init_defaults(); return g_theme; }
 
 extern "C" void hyperde_config_load(const uint8_t *data, size_t len){
     init_defaults();
     if(!data||!len) return;
-    /* simple scan: backend = "x11"/"wayland", active_color = "#...", panel_height = N */
+    /* simple scan: backend = "x11"/"wayland", theme = "name",
+       active_color = "#...", panel_height = N */
     for(size_t i=0;i+12<len;i++){
+        size_t line_start=i;
+        while(line_start>0 && data[line_start-1]!='\n') line_start--;
+        int in_comment=0;
+        for(size_t k=line_start;k+1<i;k++)
+            if(data[k]=='-'&&data[k+1]=='-'){ in_comment=1; break; }
+        if(!in_comment && memeq(data+i,"theme",5) && (i==0 || !ident_char(data[i-1])) &&
+           (i+5>=len || !ident_char(data[i+5]))){
+            size_t j=i+5;
+            while(j<len && data[j]!='=' && data[j]!='\n') j++;
+            if(j<len && data[j]=='='){
+                j++;
+                while(j<len && (data[j]==' '||data[j]=='\t')) j++;
+                if(j<len && (data[j]=='"'||data[j]=='\'')){
+                    uint8_t q=data[j++]; size_t k=0;
+                    while(j<len && data[j]!=q && data[j]!='\n' &&
+                          k<sizeof(g_theme)-1) g_theme[k++]=(char)data[j++];
+                    g_theme[k]=0;
+                }
+            }
+        }
         if(memeq(data+i,"backend",7)){
             /* look for quoted value */
             for(size_t j=i;j<i+30 && j<len;j++) if(data[j]=='"'||data[j]=='\''){
@@ -61,7 +87,8 @@ extern "C" void hyperde_config_load(const uint8_t *data, size_t len){
             for(size_t j=i;j<i+20 && j<len;j++) if(data[j]>='0'&&data[j]<='9'){ uint32_t v=0; while(j<len&&data[j]>='0'&&data[j]<='9'){v=v*10+(data[j]-'0');j++;} g_border_width=v; break; }
         }
     }
-    kprintf("HYPERDE CONFIG: loaded (C++), backend=%s accent=0x%x panel=%u\n", g_backend?"wayland":"x11", g_accent, g_panel_height);
+    kprintf("HYPERDE CONFIG: loaded (C++), backend=%s theme=%s accent=0x%x panel=%u\n",
+            g_backend?"wayland":"x11", g_theme, g_accent, g_panel_height);
 }
 
 extern "C" uint32_t hyperde_config_workspace_count(void){ init_defaults(); return g_workspace_count; }

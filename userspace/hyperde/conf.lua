@@ -16,8 +16,11 @@ local config = {
     terminal      = "rtermy",            -- Fast, Rust-based GPU terminal
     runner        = "fuzzel",            -- Lightweight application launcher
     border_width  = 2,                   -- Window border in pixels
-    active_color  = "#15788c",            -- Accent border / focused window
-    inactive_color = "#000000",          -- Inactive window border
+    -- Named HyperDE palette: signal, amber, ice, violet, crimson, forest, paper.
+    -- Set theme to custom to use the two colours below instead of a preset.
+    theme         = "signal",
+    active_color  = "#15788c",            -- Accent border (custom theme only)
+    inactive_color = "#000000",          -- Inactive window border (custom theme only)
     gaps          = 5,                   -- Pixel spacing between tiled windows
     panel_height  = 26,                  -- Status bar height reserved on screen
     background    = "#3888a4",           -- Desktop background (Chroma compositor)

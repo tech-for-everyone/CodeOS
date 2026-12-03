@@ -15,21 +15,62 @@ There are two distinct artifacts:
 | `kernel/codeos-1.0.iso` | **Live USB / test boot.** Read-only ISO, carries a copy of `disk.img` that the kernel cannot itself mount. |
 | `codeos-installed.img` or a real block device | **Persistent install.** FAT32 boot partition with Limine + the kernel; boots straight from BIOS boot order. |
 
-The persistent install is produced by `scripts/install-codesos.sh`, which uses
-`mtools` to populate the FAT32 partition — no root or loop mounts needed for
-image creation.
+The persistent install is produced by `./codeos install` (which drives
+`scripts/install-codesos.sh`), using `mtools` to populate the FAT32 partition —
+no root or loop mounts are needed for image creation. By default it also
+creates an ext2 **data partition** that carries `/etc/hostname`,
+`/etc/locale.conf` and the writable layer the kernel mounts at boot.
 
-## 2. Build the artifacts
+## 2. Build and install it
+
+The short version:
+
+```sh
+./codeos run                 # build (if needed) and boot in QEMU
+./codeos install usb         # persistent install onto a USB disk
+```
+
+Everything is optional to configure. A **profile** supplies the defaults:
+
+| Profile | What it is for |
+|---|---|
+| `desktop` | Full x86_64 desktop (default) |
+| `minimal` | Small serial-only image for old machines and CI |
+| `developer` | Desktop with more RAM/CPUs |
+| `server` | Serial console, networking, no desktop |
+| `custom` | No defaults — every value must be set explicitly |
+
+```sh
+./codeos config                      # guided wizard
+./codeos config --profile minimal    # switch profiles
+./codeos config --show               # effective values
+./codeos build --dry-run             # see the command without running it
+```
+
+Advanced users can pin values in `codeos.toml` (copy
+[`../codeos.toml.example`](../codeos.toml.example)) or override them:
+
+```sh
+./codeos run --memory 4G --display serial --accel tcg
+./codeos install image --size 2048 --output ./my-codeos.img
+CODEOS_PROFILE=server ./codeos build
+```
+
+Precedence is **CLI flags > `CODEOS_*` environment > `codeos.toml` > profile
+defaults**.
+
+To build the artifacts directly, without the wrapper:
 
 ```sh
 make -C kernel codeos-1.0.iso
-make -C kernel install-image        # writes ../codeos-installed.img (128 MiB)
+make -C kernel install-image        # writes ../codeos-installed.img (512 MiB)
 ```
 
 To verify the installed image before touching hardware:
 
 ```sh
 make -C kernel run-installed
+# or: ./codeos run --no-build   after attaching the image yourself
 ```
 
 That boots the image in QEMU with `-boot c` and no CD, proving it is
@@ -73,13 +114,23 @@ menu (F12 / Esc / F8 depending on firmware), and choose the USB device.
 
 ### To a real device
 
-This path needs `sudo` and **erases the target device**:
+This path needs `sudo` and **erases the target device**. `./codeos` lists the
+attached disks, refuses a non-removable disk unless `--force` is given, and
+requires you to type the device path again unless `--yes` is passed:
 
 ```sh
-# Build first
-make -C kernel all
+./codeos install list        # show whole disks (safe, no writes)
+./codeos install usb         # choose a disk interactively
+./codeos install usb /dev/sdX
+```
 
-# Install (replace /dev/sdX with the REAL target)
+`./codeos install usb --live /dev/sdX` writes the read-only live ISO instead of
+a persistent install.
+
+The lower-level Make target still works:
+
+```sh
+make -C kernel all
 make -C kernel INSTALL_DEV=/dev/sdX install
 ```
 
@@ -89,19 +140,18 @@ Or call the installer directly:
 sudo bash scripts/install-codesos.sh install /dev/sdX --force
 ```
 
-Installer requirements: `parted`, `mformat`, `mmd`, `mcopy`, `dd`, and the
-bundled `kernel/bootloader/limine-deploy`. Check them with:
-
-```sh
-command -v parted mformat mmd mcopy dd
-```
+Installer requirements: `parted`, `mformat`, `mmd`, `mcopy`, `dd`, the bundled
+`kernel/bootloader/limine-deploy`, and `mke2fs`/`debugfs` when the data
+partition is enabled. `./codeos doctor` checks all of them.
 
 ### To an image file
 
 No root required:
 
 ```sh
-bash scripts/install-codesos.sh make-image 128 ./my-codeos.img
+./codeos install image --size 512 --output ./my-codeos.img
+# or directly:
+bash scripts/install-codesos.sh make-image 512 ./my-codeos.img
 qemu-system-x86_64 -drive file=./my-codeos.img,format=raw,if=ide -boot c
 ```
 
@@ -109,17 +159,23 @@ qemu-system-x86_64 -drive file=./my-codeos.img,format=raw,if=ide -boot c
 
 ```
 sector 0        MBR with Limine stage 1 (written by limine-deploy bios-install)
-sector 2048     FAT32 boot partition (1 MiB alignment)
+sector 2048     FAT32 boot partition (1 MiB alignment, 128 MiB default)
   /boot/codeos-1-kernel.bin   Multiboot2 kernel
   /boot/limine.conf           Boot menu
   /limine-bios.sys            Limine stage 2/3
+after the boot partition
+                ext2 data partition (MBR type 0x83, rest of the disk)
+  /etc/hostname               configured hostname
+  /etc/locale.conf            LANG=<locale>
+  /scripts/...                bundled sample scripts
+  /usr/...                    seeded data
 ```
 
 The kernel's root filesystem is embedded at build time (`initramfs_files.c`),
-so no Linux-style root partition is required for boot. The separate
-`kernel/disk.img` is the **writable data layer**; to use it on real hardware,
-attach it as a second disk or adapt the installer to write it to a second
-partition. Without it, runtime file writes are not persisted.
+so no Linux-style root partition is required for boot. The ext2 data partition
+**is** the writable layer: the kernel mounts it at boot, so files written at
+runtime survive a reboot. Disable it with `./codeos install image --no-data`
+if you want a boot-only image.
 
 ## 5. Booting
 
@@ -143,8 +199,10 @@ Be aware of these before installing:
   `run-iso-uefi` path; real UEFI hardware support is experimental.
 - **Input:** the desktop has no working PS/2 mouse. Use the keyboard shortcuts
   (`meta_l+ret`, `meta_l+t`, `meta_l+space`).
-- **Storage:** the ISO's bundled `disk.img` is inert. Attaching it and making
-  the writable layer survive a rebuild are host-side responsibilities.
+- **Storage:** a persistent install gets an ext2 data partition that the kernel
+  mounts as the writable layer. The live ISO cannot mount the `disk.img` it
+  carries, so booting the ISO alone is read-only; attach the image explicitly
+  (as the QEMU run targets do) if you want writes to persist.
 - **Drivers:** coverage is focused on QEMU's emulated devices (e1000, AHCI,
   VBE, PS/2 keyboard, virtio GPU). Real laptop Wi-Fi, NVIDIA/AMD GPUs, NVMe
   and USB 3 controllers are not generally supported. See

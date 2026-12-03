@@ -8,6 +8,9 @@
 *.d
 __pycache__/
 *.pyc
+# Local CodeOS configuration (see codeos.toml.example)
+/codeos.toml
+/codeos.toml.tmp
 /kernel/kernel/embed_kernel.S
 
 # Generated ArkUI/ACE artifacts.  The in-tree host tests land in arkui/build/

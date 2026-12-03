@@ -8,8 +8,11 @@ extern "C" {
 void hyperde_config_load(const uint8_t *data, size_t len);
 uint32_t hyperde_config_workspace_count(void);
 uint32_t hyperde_config_accent(void);
+uint32_t hyperde_config_focused_border(void);
+uint32_t hyperde_config_normal_border(void);
 uint32_t hyperde_config_border_width(void);
 uint32_t hyperde_config_panel_height(void);
+const char *hyperde_config_theme(void);
 int hyperde_config_blur_enabled(void);
 int hyperde_config_shadow_enabled(void);
 uint32_t hyperde_config_animation_duration(void);
@@ -97,7 +100,7 @@ static const int64_t BAR_ANCHOR = 56;
 
 static Palette PAL = {
     0x007CFFB2, /* accent: mint signal */
-    0x007CFFB2, /* green/status */
+    0x0034D399, /* green/status */
     0x00E8ECF1, /* text */
     0x0087929D, /* sub */
     0x001A2028, /* glass_top / rail */
@@ -106,8 +109,17 @@ static Palette PAL = {
     0x007CFFB2, /* focused_border */
     0x00384452, /* normal_border */
     1,          /* border_width */
-    30          /* bar_h */
+    30,         /* bar_h */
+    0x0010151B, /* bar_bg */
+    0x001B2430, /* title_bg */
+    0x00161C24, /* title_dim */
+    0x00283340, /* sep */
+    0x00FF6B7A, /* close */
+    0x00000000, /* shadow */
+    0x00FFFFFF, /* highlight */
+    0x00607080  /* dim */
 };
+static char ACTIVE_THEME[24] = "signal";
 
 extern "C" const Palette *hyperde_pal(void) { return &PAL; }
 
@@ -208,11 +220,73 @@ extern "C" int hyperde_shell_active(void){ return ACTIVEv; }
 extern "C" int hyperde_shell_set_active(int v){ int old=ACTIVEv; ACTIVEv=v?1:0; if(old!=ACTIVEv) kprintf("HYPERDE: compositor switched %d->%d\n",old,ACTIVEv); return ACTIVEv; }
 extern "C" int hyperde_shell_backend(void){ return hyperde_config_backend(); }
 
+static void theme_name_copy(const char *name) {
+    size_t i = 0;
+    if (name) while (i < sizeof(ACTIVE_THEME) - 1 && name[i]) { ACTIVE_THEME[i] = name[i]; i++; }
+    ACTIVE_THEME[i] = 0;
+}
+static int theme_name_same(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        int ca = (*a >= 'A' && *a <= 'Z') ? *a + 32 : *a;
+        int cb = (*b >= 'A' && *b <= 'Z') ? *b + 32 : *b;
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == 0 && *b == 0;
+}
+
+extern "C" int hyperde_shell_set_theme(const char *name){
+    Palette p;
+    if (!hyperde_theme_lookup(name, &p)) return 0;
+    p.border_width = hyperde_config_border_width();
+    p.bar_h = hyperde_config_panel_height();
+    PAL = p;
+    theme_name_copy(name);
+    kprintf("HYPERDE: theme '%s' applied\n", ACTIVE_THEME);
+    return 1;
+}
+extern "C" const char *hyperde_shell_theme_name(void){ return ACTIVE_THEME; }
+extern "C" const char *hyperde_shell_next_theme(void){
+    uint32_t n = hyperde_theme_count();
+    if (!n) return ACTIVE_THEME;
+    uint32_t next = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if (theme_name_same(ACTIVE_THEME, hyperde_theme_name_at(i))) {
+            next = (i + 1) % n;
+            break;
+        }
+    }
+    hyperde_shell_set_theme(hyperde_theme_name_at(next));
+    return ACTIVE_THEME;
+}
+
 extern "C" void hyperde_palette_load_config(void){
-    PAL.accent = hyperde_config_accent();
-    PAL.focused_border = hyperde_config_accent();
-    PAL.border_width = hyperde_config_border_width();
-    PAL.bar_h = hyperde_config_panel_height();
+    const char *want = hyperde_config_theme();
+    Palette p;
+    int preset = hyperde_theme_lookup(want, &p);
+    if (!preset) {
+        const char *fb = hyperde_theme_default_name();
+        hyperde_theme_lookup(fb, &p);
+        if (theme_name_same(want, "custom")) {
+            /* `custom` keeps the default chrome and takes colours from
+             * active_color / inactive_color. */
+            uint32_t a = hyperde_config_accent();
+            p.accent = a;
+            p.focused_border = a;
+            p.normal_border = hyperde_config_normal_border();
+            theme_name_copy("custom");
+        } else {
+            if (want && want[0]) kprintf("HYPERDE: unknown theme '%s', using %s\n", want, fb);
+            theme_name_copy(fb);
+        }
+    } else {
+        theme_name_copy(want);
+    }
+    p.border_width = hyperde_config_border_width();
+    p.bar_h = hyperde_config_panel_height();
+    PAL = p;
+    kprintf("HYPERDE: theme=%s\n", ACTIVE_THEME);
 }
 
 static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h);
@@ -327,15 +401,15 @@ static void draw_glyph_slot(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h,
 static void draw_window_chrome(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h,int64_t rx,int64_t ry,int64_t rw,int64_t rh,int focused,const uint8_t *title,size_t tn){
     (void)rh;
     /* flat shadow */
-    fill_rect(buf,stride,w,h,rx+WIN_SH+2,ry+rh-1,rx+rw-WIN_SH-2,ry+rh+3,0x00000000,focused?0x28:0x14);
+    fill_rect(buf,stride,w,h,rx+WIN_SH+2,ry+rh-1,rx+rw-WIN_SH-2,ry+rh+3,PAL.shadow,focused?0x28:0x14);
     int64_t by0=ry+WIN_SH, by1=by0+WIN_TB, x0=rx+WIN_SH, x1=rx+rw-WIN_SH-1;
     /* title band: flat rail */
-    fill_rect(buf,stride,w,h,x0,by0,x1,by1-1,focused?0x001B2430:0x00161C24,0xF2);
+    fill_rect(buf,stride,w,h,x0,by0,x1,by1-1,focused?PAL.title_bg:PAL.title_dim,0xF2);
     /* left signal spine */
     uint32_t spine = focused?PAL.accent:PAL.normal_border;
     fill_rect(buf,stride,w,h,x0,by0,x0+3,by1-1,spine,focused?0xFF:0x70);
     /* bottom separator */
-    fill_rect(buf,stride,w,h,x0,by1-1,x1,by1-1,focused?PAL.accent:0x00283340,focused?0x90:0x50);
+    fill_rect(buf,stride,w,h,x0,by1-1,x1,by1-1,focused?PAL.accent:PAL.sep,focused?0x90:0x50);
     /* controls on RIGHT - must match prs_window_at geometry */
     int64_t dot_y = by0 + (WIN_TB - 12) / 2 + 6;
     int64_t close_x = (rx + rw) - WIN_SH - 18;
@@ -343,7 +417,7 @@ static void draw_window_chrome(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t
     int64_t max_x = close_x - 40;
     draw_glyph_slot(buf,stride,w,h,max_x,dot_y,focused,3,PAL.accent);
     draw_glyph_slot(buf,stride,w,h,min_x,dot_y,focused,2,PAL.accent);
-    draw_glyph_slot(buf,stride,w,h,close_x,dot_y,focused,1,focused?0x00FF6B7A:PAL.sub);
+    draw_glyph_slot(buf,stride,w,h,close_x,dot_y,focused,1,focused?PAL.close:PAL.sub);
     /* title left, after spine */
     int64_t tx=x0+12; int64_t max_tx = max_x-18; int64_t room = max_tx>tx?(max_tx-tx)/10:0;
     size_t n = tn < (size_t)room ? tn : (size_t)room;
@@ -375,7 +449,7 @@ static void render_windows(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
 static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
     int64_t barh=(int64_t)PAL.bar_h, mid=barh/2;
     /* command rail: flat dark + bottom accent line */
-    fill_rect(buf,stride,w,h,0,0,(int64_t)w-1,barh-1,0x0010151B,0xF4);
+    fill_rect(buf,stride,w,h,0,0,(int64_t)w-1,barh-1,PAL.bar_bg,0xF4);
     fill_rect(buf,stride,w,h,0,barh-1,(int64_t)w-1,barh-1,PAL.accent,0x55);
     fill_rect(buf,stride,w,h,0,0,(int64_t)w-1,0,PAL.accent,0x22);
     /* launcher: square chevron block */
@@ -385,7 +459,7 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
     /* app title + workspaces */
     uint8_t tbuf[64]; int tn=focused_app_title(CM_WMv,tbuf,sizeof(tbuf));
     int64_t app_reserve = tn>0 ? (tn*16+20) : 0;
-    if(tn){ fill_rect(buf,stride,w,h,BAR_ANCHOR-4,mid-10,BAR_ANCHOR+(int64_t)tn*16+4,mid+10,0x00FFFFFF,0x08);
+    if(tn){ fill_rect(buf,stride,w,h,BAR_ANCHOR-4,mid-10,BAR_ANCHOR+(int64_t)tn*16+4,mid+10,PAL.highlight,0x08);
         hyperde_draw_text(buf,stride,w,h,BAR_ANCHOR,mid-8,tbuf,(size_t)tn,PAL.text,2,0xFF); }
     int ws_num=WS_NUMv; if(ws_num<1)ws_num=1; if(ws_num>9)ws_num=9;
     int ws_cur=WS_CURv; if(ws_cur<0)ws_cur=0; if(ws_cur>=ws_num)ws_cur=ws_num-1;
@@ -395,7 +469,7 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
         if(i==ws_cur){ fill_rect(buf,stride,w,h,wx,mid-9,wx+16,mid+9,PAL.accent,0x35);
             for(int64_t x=wx;x<=wx+16;x++) hyperde_glass_px(buf,stride,w,h,x,mid+9,PAL.accent,0xFF);
             hyperde_draw_text(buf,stride,w,h,wx+4,mid-4,&d,1,PAL.text,1,0xFF);
-        } else { fill_rect(buf,stride,w,h,wx,mid-9,wx+16,mid+9,0x00FFFFFF,0x06);
+        } else { fill_rect(buf,stride,w,h,wx,mid-9,wx+16,mid+9,PAL.highlight,0x06);
             hyperde_draw_text(buf,stride,w,h,wx+4,mid-4,&d,1,PAL.sub,1,0xFF); }
     }
     /* task pills (keep hit layout in sync with hyperde_shell_bar_hit) */
@@ -410,15 +484,15 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
              * a click restores them instead of being swallowed by the bar. */
             int minimized = ww->visible ? 0 : 1;
             uint32_t ba = minimized ? 0x08 : (ww->focused ? 0x30 : 0x0C);
-            uint32_t pill = minimized ? 0x00FFFFFF : (ww->focused ? PAL.accent : 0x00FFFFFF);
+            uint32_t pill = minimized ? PAL.highlight : (ww->focused ? PAL.accent : PAL.highlight);
             fill_rect(buf,stride,w,h,px,mid-10,px+tw,mid+10,pill,ba);
             if(ww->focused && !minimized)
                 for(int64_t x=px;x<=px+tw;x++) hyperde_glass_px(buf,stride,w,h,x,mid-10,PAL.accent,0xAA);
             hyperde_draw_text(buf,stride,w,h,px+6,mid-4,ww->title,n,
-                              minimized ? 0x00607080 : (ww->focused ? PAL.text : PAL.sub),1,0xFF);
+                              minimized ? PAL.dim : (ww->focused ? PAL.text : PAL.sub),1,0xFF);
             if(minimized) {
                 uint8_t dash = '_';
-                hyperde_draw_text(buf,stride,w,h,px+tw-10,mid-4,&dash,1,0x00607080,1,0xFF);
+                hyperde_draw_text(buf,stride,w,h,px+tw-10,mid-4,&dash,1,PAL.dim,1,0xFF);
             }
             px += tw+8;
         }
@@ -428,7 +502,7 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
         size_t n=0; while(n<9 && xwins[i].title[n]) n++;
         int64_t tw=(int64_t)n*10+12;
         uint32_t ba = xwins[i].focused ? 0x30 : 0x0C;
-        fill_rect(buf,stride,w,h,px,mid-10,px+tw,mid+10,xwins[i].focused?PAL.accent:0x00FFFFFF,ba);
+        fill_rect(buf,stride,w,h,px,mid-10,px+tw,mid+10,xwins[i].focused?PAL.accent:PAL.highlight,ba);
         if(xwins[i].focused) for(int64_t x=px;x<=px+tw;x++) hyperde_glass_px(buf,stride,w,h,x,mid-10,PAL.accent,0xAA);
         hyperde_draw_text(buf,stride,w,h,px+6,mid-4,(const uint8_t*)xwins[i].title,n,xwins[i].focused?PAL.text:PAL.sub,1,0xFF);
         px += tw+8;

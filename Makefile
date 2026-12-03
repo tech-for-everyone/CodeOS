@@ -34,7 +34,7 @@ NETBEAM_KEYSTORE     ?=
 NETBEAM_KEY_ALIAS    ?= netbeam
 NETBEAM_KEY_PASSWORD ?=
 
-.PHONY: all check jengine-check codec-check codec-fuzz-check kernel iso codeos-1.0.iso clean run run-iso help
+.PHONY: all check pmm-check jengine-check codec-check codec-fuzz-check kernel iso codeos-1.0.iso clean run run-iso help
 .PHONY: offline-ide offline-ide-package
 .PHONY: ncvm ncvm-build ncvm-run
 .PHONY: netbeam-check netbeam-pkg
@@ -47,7 +47,7 @@ NETBEAM_KEY_PASSWORD ?=
 .PHONY: gtk6-all gtk6-gtk4 gtk6-gtk4-check
 .PHONY: bas bas-check bas-target-check swift-check vsnprintf-check device-check hid-parser-check xhci-trb-check rtl8139-rx-check rtl8169-desc-check move-on-check apk-parser-check openweb-check
 .PHONY: ace-check ace-boot-check ace-wm-check ace-qt-check
-.PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check
+.PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check codeos-check
 
 all: kernel
 	$(MAKE) iso
@@ -72,6 +72,7 @@ check:
 	$(MAKE) compositor-check
 	$(MAKE) driver-check
 	$(MAKE) python-check
+	$(MAKE) codeos-check
 	$(MAKE) move-on-check
 	$(MAKE) codec-check
 	$(MAKE) apk-parser-check
@@ -80,6 +81,9 @@ check:
 	$(MAKE) bas-target-check
 	$(MAKE) netbeam-check
 	$(MAKE) openweb-check
+
+pmm-check:
+	$(MAKE) -C kernel pmm-check
 
 linker-check:
 	@printf "$(CYAN)$(BOLD)==> Checking x86_64 linker discovery...$(RESET)\n"
@@ -101,6 +105,14 @@ python-check:
 	@python3 tests/test_cmatrix.py
 	@python3 tests/test_driver_subsystem.py
 	@printf "$(GREEN)Python CLI checks passed$(RESET)\n"
+
+# The lifecycle CLI (./codeos) is how a new user configures, builds, boots and
+# installs the OS.  Its precedence rules and profile defaults are the part that
+# can silently be wrong without a build, so they get their own host test.
+codeos-check:
+	@printf "$(CYAN)$(BOLD)==> Checking the codeos lifecycle CLI...$(RESET)\n"
+	@python3 tools/codeos_lifecycle_test.py
+	@printf "$(GREEN)codeos lifecycle checks passed$(RESET)\n"
 
 cmatrix:
 	@python3 tools/cmatrix.py
@@ -778,6 +790,12 @@ help:
 	@printf "    make run-iso      Boot ISO in QEMU\n"
 	@printf "    make clean        Clean build artifacts\n"
 	@printf "    make check        Validate compiler and build dependencies\n"
+	@printf "\n  $(BOLD)Easy path (./codeos):$(RESET)\n"
+	@printf "    ./codeos          Short getting-started guide\n"
+	@printf "    ./codeos run      Build (if needed) and boot in QEMU\n"
+	@printf "    ./codeos config   Guided configuration / profile setup\n"
+	@printf "    ./codeos install usb  Persistent install onto a USB disk\n"
+	@printf "    ./codeos status   Configuration, artifacts and host status\n"
 	@printf "\n  $(BOLD)Qt6 Support:$(RESET)\n"
 	@printf "    make qt6          Build Qt6 support libraries\n"
 	@printf "    make qt6-install  Install Qt6 support to sysroot\n"

@@ -4,11 +4,13 @@
 `ace_boot_check.py` proves the engine runs at boot and from the shell, but it
 boots with `-vga none`, where there is no compositor: `ACEOS wm attach 0` is
 correct there. This check boots with a real VGA framebuffer and presses `Super+A` from one
-of the two desktops. By default it uses the framebuffer fallback, whose chrome
-is sampled before and after: console scrolling and a client window must not
+of the two desktops. By default it boots a throwaway copy of the ISO whose
+Limine default is the framebuffer fallback, avoiding timed menu keys; its
+chrome is sampled before and after: console scrolling and a client window must not
 erase the bar/dock, the shortcut must not echo 'a' at the shell prompt, and
-ArkUI paint must stay out of the reserved strips. With `--qt` it waits for the
-canonical Qt desktop instead and verifies its own launch line and key event.
+ArkUI paint must stay out of the reserved strips. With `--qt` it boots the
+canonical Qt desktop from the shipped ISO instead and verifies its own launch
+line and key event.
 Both paths assert that the *same* ELF attaches to the user window bridge
 (`ACEOS wm attach 1`), opens a window, and paints the ArkUI scene into pixels
 QEMU reads back through `screendump`.
@@ -117,6 +119,46 @@ def count_colors(rgb):
     return counts
 
 
+def fallback_iso(src, tmp):
+    """Return an ISO that boots entry 5 (Shell + Framebuffer) by default.
+
+    Sending Down/Return over QMP works only if the keys land inside Limine's
+    short menu window.  When they do not, Limine silently boots the default
+    Qt entry; even when they do, the menu redraws make the timing dependent on
+    host load.  Patching the menu config in a throwaway copy is deterministic
+    and leaves the shipped ISO untouched.  The kernel boot line is still
+    asserted below, so a wrong entry cannot pass quietly.
+    """
+    kernel_dir = os.path.dirname(HERE)
+    stage = os.path.join(tmp, "iso-root")
+    out = os.path.join(tmp, "fallback.iso")
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", src,
+                    "-extract", "/", stage], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    conf = os.path.join(stage, "boot", "limine.conf")
+    with open(conf, encoding="utf-8") as f:
+        text = f.read()
+    patched, n_entry = re.subn(r"(?m)^default_entry:\s*\d+",
+                               "default_entry: 5", text, count=1)
+    patched, n_timeout = re.subn(r"(?m)^timeout:\s*\d+", "timeout: 1",
+                                 patched, count=1)
+    if n_entry != 1 or n_timeout != 1:
+        raise RuntimeError(f"{conf}: missing default_entry/timeout")
+    with open(conf, "w", encoding="utf-8") as f:
+        f.write(patched)
+    subprocess.run(["xorriso", "-as", "mkisofs", "-b", "limine-bios-cd.bin",
+                    "-no-emul-boot", "-boot-load-size", "4",
+                    "-boot-info-table", "--efi-boot", "limine-uefi-cd.bin",
+                    "-efi-boot-part", "--efi-boot-image",
+                    "--protective-msdos-label", stage, "-o", out],
+                   check=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    subprocess.run([os.path.join(kernel_dir, "bootloader", "limine-deploy"),
+                    "bios-install", out], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iso", default=os.path.join(os.path.dirname(HERE),
@@ -135,7 +177,8 @@ def main():
     sock = os.path.join(tmp, "qmp.sock")
     ppm = os.path.join(tmp, "frame.ppm")
 
-    qemu = shot.qemu_argv(iso=args.iso, serial=serial, sock=sock)
+    boot_iso = fallback_iso(args.iso, tmp) if not args.qt else args.iso
+    qemu = shot.qemu_argv(iso=boot_iso, serial=serial, sock=sock)
     proc = subprocess.Popen(qemu, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
     failures = []
@@ -149,23 +192,6 @@ def main():
                 return ""
             with open(serial, errors="replace") as f:
                 return f.read()
-
-        if not args.qt:
-            # The Qt-enabled ISO's default entry boots the Qt desktop, which
-            # never reaches `root#`.  Pick the "Shell + Framebuffer" entry so
-            # the fallback launcher and its chrome are the ones under test.
-            # Wait for the menu to advertise its timeout before sending keys;
-            # they are silently dropped before that.  The cmdline marker is
-            # verified below, so a wrong entry still fails loudly.
-            deadline = time.time() + 8
-            while time.time() < deadline and "Booting automatically in" not in log():
-                time.sleep(0.1)
-            time.sleep(0.5)
-            for _ in range(4):
-                q.key("down")
-                time.sleep(0.3)
-            time.sleep(0.5)
-            q.key("ret")
 
         deadline = time.time() + args.timeout
         while time.time() < deadline:

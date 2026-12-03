@@ -431,6 +431,16 @@ static void zircon_ui_pump(void) {
     }
 }
 
+/* Boot probes publish their done flag from inside the exiting thread, just
+ * before it calls sched_exit().  Creation of the next probe is not locked
+ * against that teardown, so give the outgoing thread a scheduler turn to
+ * finish before another thread is created.  Without this handoff, a timer
+ * interrupt in the middle of sched_create_thread() can interleave the two
+ * threads and leave boot wedged between probe lines. */
+static void probe_handoff(void) {
+    sched_sleep_ms(50);
+}
+
 void kernel_main(uint32_t magic __attribute__((unused)),
                  multiboot_info_t *mb_info __attribute__((unused))) {
 
@@ -767,6 +777,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
             sched_yield();
         if (!compat_probe_finished())
             kprintf("LPROBE: timed out; continuing boot\n");
+        probe_handoff();
     }
 #endif
 
@@ -784,6 +795,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
                 sched_yield();
             if (!ncvm_probe_finished())
                 kprintf("NCVM: selftest timed out; continuing boot\n");
+            probe_handoff();
         }
     }
 
@@ -812,6 +824,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
                 sched_yield();
             if (!bas_probe_finished())
                 kprintf("BAS: selftest timed out; continuing boot\n");
+            probe_handoff();
         }
     }
 
@@ -832,6 +845,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
                 sched_yield();
             if (!ace_probe_finished())
                 kprintf("ACE: layout probe timed out; continuing boot\n");
+            probe_handoff();
         }
     }
 
@@ -850,6 +864,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
                 sched_yield();
             if (!zircapp_probe_finished())
                 kprintf("ZIRCAPP: selftest timed out; continuing boot\n");
+            probe_handoff();
         }
     }
 

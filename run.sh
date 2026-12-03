@@ -12,7 +12,8 @@ ISO="${SRC}/kernel/codeos-1.0.iso"
 X86_KERNEL="${SRC}/kernel/codeos-1-kernel.bin"
 ARM_KERNEL="${SRC}/kernel/codeos-1-kernel-arm64.bin"
 ZIRCON_KERNEL="${SRC}/kernel/codeos-1-kernel-arm64-zircon.bin"
-DISK="${SRC}/disk.img"
+# The kernel Makefile builds kernel/disk.img (the pre-baked writable volume).
+DISK="${SRC}/kernel/disk.img"
 
 JOBS="${JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 
@@ -34,6 +35,18 @@ NO_DISPLAY=0
 ARCH_OPT=""
 ARCH=""
 ARM64_UI="${ARM64_UI:-codeos}"
+# Overrides supplied by ./codeos (or by hand).  Empty CODEOS_ACCEL means auto.
+ACCEL="${CODEOS_ACCEL:-auto}"
+NETWORK="${CODEOS_NETWORK:-1}"
+USB="${CODEOS_USB:-1}"
+DISK_OVERRIDE="${CODEOS_DISK:-}"
+
+bool_on() {
+    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+        1|true|yes|on) return 0 ;;
+        *) return 1 ;;
+    esac
+}
 
 usage() {
     echo "Usage: $0 [OPTIONS]"
@@ -52,6 +65,10 @@ usage() {
     echo ""
     echo "Environment:"
     echo "  CODEOS_ARCH    Same as -a, used when stdin is not a terminal"
+    echo "  CODEOS_ACCEL   auto (default), kvm or tcg"
+    echo "  CODEOS_NETWORK 1 (default) enables user-mode networking, 0 disables it"
+    echo "  CODEOS_USB     1 (default) adds USB tablet/keyboard, 0 disables them"
+    echo "  CODEOS_DISK    Writable ext2 image to attach instead of ./disk.img"
     echo "  ARM64_UI       codeos (default) or zircon for the arm64 image"
     echo "  JOBS           Parallel build jobs (default: detected CPU count)"
 }
@@ -207,8 +224,11 @@ else
         exit 1
     fi
     QEMU="qemu-system-x86_64"
+    # `pc` (i440fx) is deliberate: the kernel's ATA driver finds the IDE disk
+    # there, while q35 exposes it behind AHCI and the OS reports "no block
+    # device found".  Without the disk there is no writable layer.
     QEMU_ARGS=(
-        -machine q35
+        -machine pc
         -vga std
         -global VGA.edid=on
         -m "$MEM"
@@ -217,26 +237,54 @@ else
     )
 
     # USB devices
-    QEMU_ARGS+=(
-        -device usb-ehci,id=ehci
-        -device usb-tablet
-        -device usb-kbd
-    )
+    if bool_on "$USB"; then
+        QEMU_ARGS+=(
+            -device usb-ehci,id=ehci
+            -device usb-tablet
+            -device usb-kbd
+        )
+    else
+        info "USB input disabled (CODEOS_USB=$USB)"
+    fi
 
     # Network
-    QEMU_ARGS+=(
-        -netdev user,id=net0,hostfwd=tcp::7070-:80,hostfwd=tcp::2222-:22
-        -device e1000,netdev=net0
-    )
-
-    # KVM acceleration
-    if [ -e /dev/kvm ]; then
-        QEMU_ARGS+=(-accel kvm)
-        info "KVM acceleration enabled"
+    if bool_on "$NETWORK"; then
+        QEMU_ARGS+=(
+            -netdev user,id=net0,hostfwd=tcp::7070-:80,hostfwd=tcp::2222-:22
+            -device e1000,netdev=net0
+        )
     else
-        QEMU_ARGS+=(-accel tcg,thread=multi)
-        info "KVM not available, using TCG emulation"
+        info "Networking disabled (CODEOS_NETWORK=$NETWORK)"
     fi
+
+    # Acceleration: auto uses KVM when the host exposes it, otherwise TCG.
+    case "$ACCEL" in
+        auto)
+            if [ -e /dev/kvm ]; then
+                QEMU_ARGS+=(-accel kvm)
+                info "KVM acceleration enabled"
+            else
+                QEMU_ARGS+=(-accel tcg,thread=multi)
+                info "KVM not available, using TCG emulation"
+            fi
+            ;;
+        kvm)
+            if [ ! -e /dev/kvm ]; then
+                error "CODEOS_ACCEL=kvm but /dev/kvm is not available"
+                exit 1
+            fi
+            QEMU_ARGS+=(-accel kvm)
+            info "KVM acceleration enabled"
+            ;;
+        tcg)
+            QEMU_ARGS+=(-accel tcg,thread=multi)
+            info "Using TCG emulation"
+            ;;
+        *)
+            error "Unknown CODEOS_ACCEL '$ACCEL' — use auto, kvm or tcg"
+            exit 1
+            ;;
+    esac
 
     # Display mode: headless with serial on stdio for clean boot-test capture
     if [ "$NO_DISPLAY" -eq 1 ]; then
@@ -245,8 +293,15 @@ else
 
     # The ISO carries a copy of disk.img, but the kernel cannot mount a file
     # inside the ISO — attach the real image explicitly.
+    if [ -n "$DISK_OVERRIDE" ]; then
+        if [ ! -f "$DISK_OVERRIDE" ]; then
+            error "CODEOS_DISK points at a missing file: $DISK_OVERRIDE"
+            exit 1
+        fi
+        DISK="$DISK_OVERRIDE"
+    fi
     if [ -f "$DISK" ]; then
-        QEMU_ARGS+=(-hda "$DISK")
+        QEMU_ARGS+=(-drive file="$DISK",format=raw,if=ide)
     fi
 
     QEMU_ARGS+=(-boot order=d -cdrom "$ISO")

@@ -398,6 +398,7 @@ endif
 HYPERDE_DIR = kernel/hyperde
 HYPERDE_CXX = $(HYPERDE_DIR)/hyperde_shell.cpp \
               $(HYPERDE_DIR)/hyperde_config.cpp \
+              $(HYPERDE_DIR)/hyperde_theme.cpp \
               $(HYPERDE_DIR)/hyperde_keybind.cpp \
               $(HYPERDE_DIR)/hyperde_launcher.cpp \
               $(HYPERDE_DIR)/hyperde_notify.cpp
@@ -907,7 +908,10 @@ codeos-1.0.iso: $(TARGET) $(LIVE_DISK_IMG)
 iso: codeos-1.0.iso
 
 # ─── QEMU run targets ───
-QEMU_BASE ?= -machine q35 -m 16G -smp 4 -serial stdio
+# `pc` (i440fx) rather than q35: the kernel's ATA driver sees the IDE disk here,
+# while q35 hides it behind AHCI and the OS reports "no block device found",
+# leaving it without a writable layer.  Override QEMU_BASE= to change it.
+QEMU_BASE ?= -machine pc -m 16G -smp 4 -serial stdio
 # The window the desktop is shown in.  SDL rather than QEMU's default (GTK)
 # because SDL is the one that is present everywhere and it does not need a
 # display server -- it draws into its own window.  Override it to run
@@ -971,7 +975,7 @@ run-iso-grub: codeos-1-kernel-grub.iso $(LIVE_DISK_IMG)
 	$(QEMU) $(QEMU_BASE) $(QEMU_DISPLAY) -cdrom $< $(QEMU_NET) $(QEMU_USB) -drive file=$(LIVE_DISK_IMG),format=raw,if=ide $(KVM)
 
 run-iso-nographic: codeos-1.0.iso $(LIVE_DISK_IMG)
-	$(QEMU) -machine q35 -m 512M -nographic -cdrom $< $(QEMU_NET) -drive file=$(LIVE_DISK_IMG),format=raw,if=ide $(KVM)
+	$(QEMU) -machine pc -m 512M -nographic -cdrom $< $(QEMU_NET) -drive file=$(LIVE_DISK_IMG),format=raw,if=ide $(KVM)
 
 # ─── QEMU with ALL devices (AHCI, full hardware) ───
 # (QEMU_FULL_DISK is defined with the other QEMU defaults, above.)
@@ -1044,9 +1048,15 @@ disk-img-all: disk.img-legacy disk-img-format disk-img-populate
 # ─── Installer: persistent disk install (not live-ISO). See scripts/install-codesos.sh ───
 INSTALL_IMG ?= $(CURDIR)/../codeos-installed.img
 
+# Size of the installed image.  It must hold the FAT32 boot partition plus the
+# optional ext2 data partition, so it is larger than the old boot-only 128 MiB;
+# with CODEOS_DATA=1 and the default 128 MiB boot partition that leaves ~384 MiB
+# of writable space.  Override with `make install-image INSTALL_SIZE_MB=...`.
+INSTALL_SIZE_MB ?= 512
+
 # Build a bootable, installed HDD image you can boot directly (no -kernel/-cdrom).
 install-image: $(TARGET)
-	@bash $(CURDIR)/../scripts/install-codesos.sh make-image 128 $(INSTALL_IMG)
+	@bash $(CURDIR)/../scripts/install-codesos.sh make-image $(INSTALL_SIZE_MB) $(INSTALL_IMG)
 
 # Install onto a real block device.  Set INSTALL_DEV=/dev/sdX and run.
 install: $(TARGET)

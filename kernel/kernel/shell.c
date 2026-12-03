@@ -293,7 +293,7 @@ static const char *builtins[] = {
     "kall",
     "img",
     "ping", "nslookup", "netinfo", "dnsflush",
-    "setcursor",
+    "setcursor", "theme",
     0
 };
 
@@ -3717,6 +3717,33 @@ static void cmd_netinfo(void) {
     kprintf("  Use 'ping <ip>' to test connectivity\n");
 }
 
+extern const char *hyperde_shell_theme_name(void);
+extern int hyperde_shell_set_theme(const char *name);
+extern const char *hyperde_shell_next_theme(void);
+extern unsigned int hyperde_theme_count(void);
+extern const char *hyperde_theme_name_at(unsigned int idx);
+
+static void cmd_theme(int argc, char **argv) {
+    if (argc < 2 || strcmp(argv[1], "list") == 0) {
+        kprintf("theme: %s\n", hyperde_shell_theme_name());
+        kprintf("available:");
+        for (unsigned int i = 0; i < hyperde_theme_count(); i++)
+            kprintf(" %s", hyperde_theme_name_at(i));
+        kprintf("\n");
+        return;
+    }
+    if (strcmp(argv[1], "next") == 0) {
+        kprintf("theme: %s\n", hyperde_shell_next_theme());
+        return;
+    }
+    const char *name = (strcmp(argv[1], "set") == 0 && argc >= 3) ? argv[2] : argv[1];
+    if (!hyperde_shell_set_theme(name)) {
+        kprintf("theme: unknown '%s' (try 'theme list')\n", name);
+        return;
+    }
+    kprintf("theme: %s\n", hyperde_shell_theme_name());
+}
+
 static void cmd_setcursor(int argc, char **argv) {
     static const char *names[] = {
         "arrow", "hand", "crosshair", "text",
@@ -4610,6 +4637,7 @@ static void run_builtin(int argc, char **argv) {
     else if (strcmp(cmd, "netinfo") == 0) cmd_netinfo();
     else if (strcmp(cmd, "dnsflush") == 0) { dns_cache_flush(); kprintf("DNS cache flushed\n"); }
     else if (strcmp(cmd, "setcursor") == 0) cmd_setcursor(argc, argv);
+    else if (strcmp(cmd, "theme") == 0) cmd_theme(argc, argv);
     else if (strcmp(cmd, "lsblk") == 0) cmd_lsblk();
     else if (strcmp(cmd, "mount") == 0) cmd_mount(argc, argv);
     else if (strcmp(cmd, "fstest") == 0) cmd_fstest(argc, argv);
@@ -4696,9 +4724,28 @@ void shell_init(void) {
     users[0].password[0] = 0;
     users[0].uid = 0;
     current_uid = 0;
-    env_set("USER", "root");
-    env_set("HOSTNAME", "codeos");
+    /* env_init() resets the table, so it has to run before anything is set or
+     * the variables vanish again. It used to run last, which silently dropped
+     * USER and HOSTNAME -- every caller then fell back to its own default. */
     env_init();
+    env_set("USER", "root");
+    /* The installed hostname lives in /etc/hostname on the writable volume
+     * (that is where the installer writes it, and it is the file zircon-info
+     * reads). Without this the shell kept advertising the built-in "codeos"
+     * no matter what the install had been configured with. A user can still
+     * override it for the session with `hostname <name>`. */
+    {
+        char hostbuf[128];
+        int hn = -1;
+        if (ext2_mounted())
+            hn = ext2_read_file_path("/etc/hostname", hostbuf, sizeof(hostbuf) - 1);
+        if (hn > 0) {
+            hostbuf[hn] = 0;
+            while (hn > 0 && (hostbuf[hn - 1] == '\n' || hostbuf[hn - 1] == '\r'))
+                hostbuf[--hn] = 0;
+        }
+        env_set("HOSTNAME", hn > 0 && hostbuf[0] ? hostbuf : "codeos");
+    }
     pkg_init();
 }
 
