@@ -23,6 +23,8 @@
 #include "../drivers/drivers.h"
 #include "../drivers/hdmi.h"
 #include "../drivers/gpu.h"
+#include "../drivers/nvidia_accel.h"
+#include "../drivers/nvidia_sim.h"
 #include "../drivers/audio.h"
 #include "../drivers/speaker.h"
 #include "../drivers/usb.h"
@@ -489,6 +491,15 @@ void kernel_main(uint32_t magic __attribute__((unused)),
                 boot_no_desktop = 1;
                 kprintf("boot: no-desktop -- Qt6 desktop suppressed, using the shell\n");
             }
+            /* nvidia.sim[=preset] — test-only synthetic display controller
+             * for exercising the NVIDIA probe/accel path under QEMU, which
+             * has no NVIDIA emulation.  Installs the PCI/register overlays
+             * before drivers_init(); never performs MMIO or DMA. */
+            if (strstr(cl, "nvidia.sim") &&
+                nvidia_sim_init_from_cmdline(cl)) {
+                kprintf("boot: NVIDIA SIM enabled -- %s (no MMIO/DMA)\n",
+                        nvidia_sim_label());
+            }
             /* zircon.init=/path → boot straight into a Zircon ELF instead
              * of the Qt6 desktop (zircon_init/zircond in /sbin/). */
             {
@@ -743,6 +754,10 @@ void kernel_main(uint32_t magic __attribute__((unused)),
     fs_init();
     initramfs_populate();
     rootfs_seed_android_stock();
+    /* The GSP container lives on the mounted volume, so it can only be
+     * resolved once the filesystem is up.  No-op without NVIDIA hardware. */
+    nvidia_accel_boot();
+    drivers_refresh_nvidia_accel();
     bootsplash_set_progress(72, "Storage ready");
     phase_end(&ph, 1);
 

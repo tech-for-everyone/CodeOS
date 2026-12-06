@@ -45,7 +45,7 @@ NETBEAM_KEY_PASSWORD ?=
 .PHONY: sdl3 sdl3-build sdl3-install sdl3-clean sdl3-demo sdl3-desktop
 .PHONY: gtk6 gtk6-glib gtk6-check gtk6-clean
 .PHONY: gtk6-all gtk6-gtk4 gtk6-gtk4-check
-.PHONY: bas bas-check bas-target-check swift-check vsnprintf-check device-check hid-parser-check xhci-trb-check rtl8139-rx-check rtl8169-desc-check move-on-check apk-parser-check openweb-check
+.PHONY: bas bas-check bas-target-check swift-check vsnprintf-check device-check hid-parser-check xhci-trb-check rtl8139-rx-check rtl8169-desc-check move-on-check apk-parser-check openweb-check nvidia-check
 .PHONY: ace-check ace-boot-check ace-wm-check ace-qt-check
 .PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check codeos-check
 
@@ -71,6 +71,7 @@ check:
 	$(MAKE) rust-target-check
 	$(MAKE) compositor-check
 	$(MAKE) driver-check
+	$(MAKE) nvidia-check
 	$(MAKE) python-check
 	$(MAKE) codeos-check
 	$(MAKE) move-on-check
@@ -99,6 +100,22 @@ driver-check:
 	    kernel/drivers/mouse_g305.c kernel/drivers/kbd_aula_f87.c
 	@/tmp/codeos-peripheral-driver-test
 	@printf "$(GREEN)driver detection & hardware checks passed$(RESET)\n"
+
+# The NVIDIA identity/VRAM decode is ported bit-for-bit from the vendored
+# nvdriver tree.  The table is generated from the nvdriver product matrix by
+# kernel/scripts/gen_nvidia_ids.py; --check fails if the checked-in copy is
+# stale, and the host test drives the real decode with the values from the Rust
+# sources plus all-ones/sentinel negative controls.
+nvidia-check:
+	@printf "$(CYAN)$(BOLD)==> Checking NVIDIA identity, VRAM, MMU/FIFO encoders...$(RESET)\n"
+	@python3 kernel/scripts/gen_nvidia_ids.py --check
+	@cc -std=c11 -Wall -Wextra -Werror -I kernel/drivers -I kernel/kernel \
+	    -o /tmp/codeos-nvidia-test kernel/tests/nvidia_test.c \
+	    kernel/drivers/nvidia_decode.c kernel/drivers/nvidia_ids.c \
+	    kernel/drivers/nvidia_encode.c kernel/drivers/nvidia_firmware.c \
+	    kernel/drivers/nvidia_sim.c
+	@/tmp/codeos-nvidia-test
+	@printf "$(GREEN)NVIDIA identity, VRAM and encoder checks passed$(RESET)\n"
 
 python-check:
 	@printf "$(CYAN)$(BOLD)==> Checking Python CLI utilities & test suite...$(RESET)\n"

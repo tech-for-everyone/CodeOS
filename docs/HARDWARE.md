@@ -26,6 +26,26 @@ Real hardware outside that list (modern Wi-Fi, discrete GPUs, NVMe, USB3
 controllers) is **not** generally supported. Limine boots the kernel via
 Multiboot2.
 
+### NVIDIA (experimental)
+
+`nvidia_gpu` and `nvidia_accel` recognise NVIDIA display controllers from PCI
+config space, size BAR0, decode the PMC boot and PFB VRAM registers, build the
+MMU page tables and Copy-Engine pushbuffers, and validate the GSP-RM container
+expected at `nvidia/580.178.04/gsp_ga10x.bin` (or `gsp_tu10x.bin` for Turing).
+No engine is started: the modules never set bus-master, never write GPU
+registers and always report `engines_started = 0`, so `gpuaccel` keeps
+rendering in software. Without the proprietary container on the mounted
+volume the state is `firmware-missing`.
+
+QEMU has no NVIDIA device model, so the kernel can install a test-only
+overlay: `nvidia.sim` (limine entry **CodeOS (NVIDIA Sim)**) or
+`nvidia.sim=<preset>` on the command line. Presets are `ampere` (default,
+RTX 3070), `turing`, `pascal`, `ada`, `hopper` and `blackwell`. The overlay
+answers PCI config space for `00:1e.0` and the handful of PMC/PFB registers
+the driver reads; the fake BAR0 is never mapped or dereferenced and no DMA or
+bus-master access happens. It is off unless the flag is present, so a normal
+boot still reports no NVIDIA hardware.
+
 ### Device profiles (phones/tablets)
 
 `kernel/kernel/device.{c,h}` is the device table used by the Zircon mobile
@@ -101,9 +121,14 @@ PL011 console on Pi 3 and for the aux mini UART on Zero 2 W).
 | Framebuffer | Mailbox driver | Requests 1024x600x32 from VideoCore through a `brcm,bcm2835-mbox` property call and identity-maps the returned buffer as normal RAM. QEMU raspi machines have no VideoCore GPU, so boots there stay serial-only |
 | Input | **Absent** | No USB or GPIO keyboard driver; console input is the serial RX path only |
 | GPIO / clocks / power | Firmware-owned | The kernel does not program the GPIO mux or PLLs; `config.txt` and the firmware must make the console available |
-| Pi 5 | Profile only | DTB translation covers its two-cell `ranges`, `arm,pl011` console at `0x107d001000` (9.216 MHz UARTCLK) and mailbox at `0x107c013880`. QEMU 11.x has no `raspi5` machine and the hardware path has not been exercised here. |
+| Pi 5 | Emulated + hardware profile | DTB translation covers its two-cell `ranges`, `arm,pl011` console at `0x107d001000` (9.216 MHz UARTCLK) and mailbox at `0x107c013880`. The ncvm fork adds a minimal in-tree `raspi5` machine (RAM at 0, PL011 console, mailbox stub) that boots this profile to the serial shell; it is not a full BCM2712 model. Real-hardware boot via `kernel8.img` is still unexercised. |
 
-The Pi build is verified in QEMU with `raspi3b` and `raspi4b`; QEMU's raspi
+The Pi 4 build is verified in QEMU with `raspi4b` (`ncvm -pi4`). The Pi 5
+build is verified with the fork's minimal `raspi5` machine (`ncvm -pi5`),
+which maps exactly the RAM, console and mailbox regions the CodeOS serial
+path needs. It does not emulate PCIe, GPIO, clocks or a VideoCore GPU, so Pi
+video stays unavailable there just as on `raspi4b`.
+The Pi build is also checked on `raspi3b`; the ncvm raspi
 machines do not generate a DTB (`dumpdtb` reports "This machine doesn't have
 an FDT"), so the run targets pass the checked-in blobs under `kernel/dts/`.
 Pi Zero 2 W detection is covered by `make -C kernel rpi-check` with a

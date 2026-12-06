@@ -13,6 +13,8 @@
 #include "mouse_g305.h"
 #include "kbd_aula_f87.h"
 #include "nic.h"
+#include "nvidia.h"
+#include "nvidia_accel.h"
 #include "virtio_gpu.h"
 #include "wifi.h"
 #include "net.h"
@@ -357,6 +359,49 @@ static int load_ac97(void *ram_inst) {
     return 0;
 }
 
+/* NVIDIA display controller: PCI identity, PMC boot decode and VRAM size.
+ * The probe caches its result, so load does not repeat the PCI scan. */
+static int probe_nvidia(void) {
+    nvidia_gpu_info_t info;
+    return nvidia_probe(&info);
+}
+static int load_nvidia(void *ram_inst) {
+    nvidia_gpu_info_t *info = (nvidia_gpu_info_t *)ram_inst;
+    if (!info || !nvidia_last_info(info))
+        return -1;
+    nvidia_print_info(info);
+    return 0;
+}
+
+/* NVIDIA acceleration foundation.  Shares the PCI identity already found by
+ * nvidia_gpu (the cache is populated by the time this entry is probed), then
+ * builds the MMU/FIFO state in its own RAM block.  The filesystem is not up
+ * yet, so firmware resolution is deferred to nvidia_accel_boot(). */
+static int probe_nvidia_accel(void) {
+    nvidia_gpu_info_t info;
+
+    if (nvidia_last_info(&info))
+        return 1;
+    /* The identity driver normally ran first; only scan if it did not. */
+    if (nvidia_probed())
+        return 0;
+    return nvidia_probe(&info);
+}
+static int load_nvidia_accel(void *ram_inst) {
+    nvidia_accel_status_t *snapshot = (nvidia_accel_status_t *)ram_inst;
+
+    if (!snapshot)
+        return -1;
+
+    nvidia_accel_refresh();
+    *snapshot = *nvidia_accel_status();
+    kprintf("[driver-detect] nvidia-accel: %s mmu=%s engines=%s\n",
+            nvidia_accel_state_name(snapshot->state),
+            snapshot->mmu_supported ? "ready" : "unavailable",
+            snapshot->engines_started ? "started" : "not started");
+    return 0;
+}
+
 /* VirtIO GPU 2D/3D */
 static int probe_virtio_gpu(void) {
     uint8_t b, s, f;
@@ -403,6 +448,8 @@ static driver_module_t driver_registry[] = {
     { "nvme_ssd",           "NVM Express High-Speed PCIe Storage",       DRIVER_CLASS_STORAGE,    probe_nvme,        load_nvme,        NULL, 512,                        NULL, DRIVER_STATUS_UNLOADED, 0 },
     { "ac97_audio",         "Intel AC'97 Audio Controller",              DRIVER_CLASS_AUDIO,      probe_ac97,        load_ac97,        NULL, 256,                        NULL, DRIVER_STATUS_UNLOADED, 0 },
     { "virtio_gpu",         "VirtIO 2D/3D Graphics Acceleration",        DRIVER_CLASS_VIDEO,      probe_virtio_gpu,  load_virtio_gpu,  NULL, 512,                        NULL, DRIVER_STATUS_UNLOADED, 0 },
+    { "nvidia_gpu",         "NVIDIA Display Controller (identity + VRAM)", DRIVER_CLASS_VIDEO,    probe_nvidia,      load_nvidia,      NULL, sizeof(nvidia_gpu_info_t),  NULL, DRIVER_STATUS_UNLOADED, 0 },
+    { "nvidia_accel",       "NVIDIA MMU/Copy-Engine foundation (no GSP boot)", DRIVER_CLASS_VIDEO, probe_nvidia_accel, load_nvidia_accel, NULL, sizeof(nvidia_accel_status_t), NULL, DRIVER_STATUS_UNLOADED, 0 },
 };
 
 #define DRIVER_COUNT ((int)(sizeof(driver_registry) / sizeof(driver_registry[0])))
@@ -433,6 +480,18 @@ int driver_is_loaded(const char *name) {
 void *driver_get_ram_address(const char *name) {
     driver_module_t *m = driver_find_module(name);
     return m ? m->ram_instance : NULL;
+}
+
+/* The acceleration module's firmware half can only run after the filesystem
+ * is mounted, which is later than drivers_init().  Keep its RAM snapshot in
+ * step with the authoritative status so the loader table never reports a
+ * pre-filesystem answer. */
+void drivers_refresh_nvidia_accel(void) {
+    driver_module_t *m = driver_find_module("nvidia_accel");
+
+    if (!m || !m->ram_instance || m->status != DRIVER_STATUS_LOADED)
+        return;
+    *(nvidia_accel_status_t *)m->ram_instance = *nvidia_accel_status();
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -558,6 +617,11 @@ void drivers_print_status(void) {
     kprintf("  nic       %s\n", net_ready() ? nic_name() : "down");
     kprintf("  wifi      %s\n", wifi_is_connected() ? "connected" : wifi_state_str(wifi_get_state()));
     kprintf("  usb       %s\n", usb_available() ? "controller(s) found" : "none");
+    kprintf("  nvidia    %s\n",
+            driver_is_loaded("nvidia_accel")
+                ? (nvidia_accel_ready() ? "engine active"
+                                        : "identity + accel foundation")
+                : "not detected");
     kprintf("  bluetooth %s\n", driver_is_loaded("usb_bluetooth") ? "detected [loaded in RAM]" : "none");
     kprintf("  serial_acm %s\n", driver_is_loaded("usb_serial_acm") ? "detected [loaded in RAM]" : "none");
     kprintf("  audio     %s\n", driver_is_loaded("usb_audio") ? "detected [loaded in RAM]" : "none");

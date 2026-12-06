@@ -1300,6 +1300,8 @@ def _ensure_iso(config, cfg, dry_run):
 
 def cmd_install(args, config):
     overrides = {}
+    if getattr(args, "profile", None):
+        overrides["profile"] = args.profile
     if getattr(args, "size", None):
         overrides["install.size_mb"] = args.size
     if getattr(args, "output", None):
@@ -1514,6 +1516,7 @@ def add_lifecycle_subcommands(subparsers):
     p = subparsers.add_parser("install", help="Create an image or write a USB/disk")
     p.add_argument("target", nargs="?", help="image (default), usb, disk or list")
     p.add_argument("device", nargs="?", help="Block device, e.g. /dev/sdb")
+    p.add_argument("--profile", choices=list(PROFILES), help="Use a profile for this install")
     p.add_argument("--size", type=int, help="Image size in MiB")
     p.add_argument("--output", help="Image path")
     p.add_argument("--kind", choices=["persistent", "live"], help="Install flavour")

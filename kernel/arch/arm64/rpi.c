@@ -38,8 +38,8 @@ static const rpi_model_t rpi_models[] = {
     { "raspberrypi,2-model-b-rev2", "Raspberry Pi 2 Model B", "BCM2837", 0x3f000000ULL, 3000000 },
     { "raspberrypi,4-model-b",      "Raspberry Pi 4 Model B", "BCM2711", 0xfe000000ULL, 3000000 },
     { "raspberrypi,400",            "Raspberry Pi 400", "BCM2711", 0xfe000000ULL, 3000000 },
-    /* Pi 5 is a board/mailbox profile only for now: there is no QEMU raspi5
-     * machine and the hardware path has not been exercised here. */
+    /* Pi 5 boots on the ncvm fork's minimal raspi5 machine (RAM + PL011 +
+     * mailbox); the real-hardware path has not been exercised here. */
     { "raspberrypi,5-model-b",      "Raspberry Pi 5", "BCM2712", 0x107c000000ULL, 9216000 },
     { "brcm,bcm2837",               "Raspberry Pi (BCM2837)", "BCM2837", 0x3f000000ULL, 3000000 },
     { "brcm,bcm2836",               "Raspberry Pi (BCM2836)", "BCM2836", 0x3f000000ULL, 3000000 },

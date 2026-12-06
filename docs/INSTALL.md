@@ -70,7 +70,6 @@ To verify the installed image before touching hardware:
 
 ```sh
 make -C kernel run-installed
-# or: ./codeos run --no-build   after attaching the image yourself
 ```
 
 That boots the image in QEMU with `-boot c` and no CD, proving it is

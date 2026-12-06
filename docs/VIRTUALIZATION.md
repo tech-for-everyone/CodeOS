@@ -159,6 +159,14 @@ make -C kernel arm64-rpi-run       # raspi3b, serial stdio
 make -C kernel arm64-rpi4-run      # raspi4b, serial stdio
 ```
 
+Pi 5 uses the ncvm fork's in-tree `raspi5` machine (upstream QEMU has no
+such machine):
+
+```sh
+cd ncvm && bash build-codeos.sh aarch64   # once, to build the fork
+./ncvm/bin/ncvm -pi5                       # minimal BCM2712 boot, serial shell
+```
+
 Manual equivalents (QEMU 11.x):
 
 ```sh
@@ -201,7 +209,9 @@ cd ncvm && bash build-codeos.sh aarch64
 Then either let the launcher find the kernel/DTB automatically:
 
 ```sh
-./ncvm/bin/ncvm --pi 3b        # or 4b / zero2w
+./ncvm/bin/ncvm --pi 3b        # or 4b / 5 / zero2w
+./ncvm/bin/ncvm -pi4           # alias for --pi 4b
+./ncvm/bin/ncvm -pi5           # boot on the in-tree raspi5 machine
 ```
 
 or use the binary directly with the same manual command as above (replacing
@@ -209,6 +219,14 @@ or use the binary directly with the same manual command as above (replacing
 device is x86_64-only, so the aarch64 build is pure C. QEMU v10.2.4 needs
 `CONFIG_OR_IRQ=y` and `CONFIG_UNIMP=y` in addition to `CONFIG_RASPI=y` —
 both are set in `ncvm/configs/devices/aarch64-softmmu/codeos.mak`.
+
+Upstream QEMU 11.x has no `raspi5`, so the ncvm fork adds a minimal
+`hw/arm/raspi5.c` machine instead of trying to reuse `raspi4b` (where the
+Pi 5 console UART at `0x107d001000` is unmapped and produces no output).
+The stub machine provides RAM at address 0, a PL011 console at
+`0x107d001000` and a mailbox window at `0x107c013880`; it intentionally does
+not model BCM2712 PCIe, GPIO, clocks or a VideoCore GPU. That is sufficient
+for the CodeOS Pi 5 kernel/DTB to reach its serial shell with `ncvm -pi5`.
 
 ## 3. VirtualBox
 

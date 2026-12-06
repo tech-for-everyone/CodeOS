@@ -18,7 +18,23 @@ static struct {
     uint8_t subclass;
 } pci_devices[MAX_PCI_DEVICES];
 
+/* Test-only synthetic device overlay (see pci.h).  NULL by default, so a
+ * normal boot takes the real port I/O path unchanged. */
+static pci_overlay_read_fn  pci_overlay_read;
+static pci_overlay_write_fn pci_overlay_write;
+
+void pci_set_overlay(pci_overlay_read_fn read, pci_overlay_write_fn write) {
+    pci_overlay_read = read;
+    pci_overlay_write = write;
+}
+
 static uint32_t pci_read_conf(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
+    uint32_t overlay;
+
+    if (pci_overlay_read &&
+        pci_overlay_read(bus, slot, func, offset, &overlay))
+        return overlay;
+
     uint32_t addr = (uint32_t)((uint32_t)1 << 31) |
                     ((uint32_t)bus << 16) |
                     ((uint32_t)slot << 11) |
@@ -246,6 +262,9 @@ uint32_t pci_config_read(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset
 }
 
 void pci_config_write(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset, uint32_t val) {
+    if (pci_overlay_write && pci_overlay_write(bus, slot, func, offset, val))
+        return;
+
     uint32_t addr = (uint32_t)((uint32_t)1 << 31) |
                     ((uint32_t)bus << 16) |
                     ((uint32_t)slot << 11) |

@@ -1,4 +1,5 @@
 #include "gpu.h"
+#include "gpu_accel.h"
 #include "virtio_gpu.h"
 #include "arch/x86_64/fb.h"
 #include "kernel/kprintf.h"
@@ -13,6 +14,7 @@ gpu_backend_t gpu_init(void) {
     if (fb_getwidth() > 0 && fb_getheight() > 0) {
         active_backend = GPU_BACKEND_LIMINE;
         kprintf("GPU: Limine GOP %ux%u\n", fb_getwidth(), fb_getheight());
+        gpu_accel_init();
         return active_backend;
     }
 
@@ -22,11 +24,13 @@ gpu_backend_t gpu_init(void) {
         int w, h;
         virtio_gpu_get_size(&w, &h);
         kprintf("GPU: Virtio-GPU %dx%d\n", w, h);
+        gpu_accel_init();
         return active_backend;
     }
 
     active_backend = GPU_BACKEND_NONE;
     kprintf("GPU: no display backend found\n");
+    gpu_accel_init();
     return active_backend;
 }
 
@@ -107,4 +111,8 @@ const char *gpu_backend_name(void) {
         case GPU_BACKEND_PCI_VBE:  return "pci-vbe";
         default:                   return "none";
     }
+}
+
+gpu_backend_t gpu_active_backend(void) {
+    return active_backend;
 }

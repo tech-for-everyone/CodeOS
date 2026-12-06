@@ -7,7 +7,7 @@ QEMU v10.2.4, stripped to only what CodeOS needs:
 |---------------------|-----------------------------|-----------------------------|
 | `bin/ncvm`          | — (launcher)                | `ncvm` CodeOS VM runner     |
 | `bin/ncvm-x86_64`   | q35 only                    | CodeOS desktop (x86_64)     |
-| `bin/ncvm-aarch64`  | virt + Raspberry Pi         | CodeOS / Zircon ARM64       |
+| `bin/ncvm-aarch64`  | virt + Raspberry Pi (3b/4b/5) | CodeOS / Zircon ARM64     |
 
 The x86_64 build boots the full CodeOS Limine ISO (SeaBIOS → Limine →
 kernel → Qt6/HyperDE desktop) at 60fps under TCG. The aarch64 build boots
@@ -17,10 +17,11 @@ device is x86_64-only; the aarch64 emulator is a pure C build.
 
 ## What is stripped
 
-- Boards: only `q35` (x86_64) and `virt` + `raspi0/1ap/2b/3ap/3b/4b`
+- Boards: only `q35` (x86_64) and `virt` + `raspi0/1ap/2b/3ap/3b/4b/5`
   (aarch64) remain — `pc`, `microvm`, `isapc` and dozens of other ARM boards
   are compiled out via `configs/devices/*/codeos.mak`
-  (`--without-default-devices`).
+  (`--without-default-devices`). The `raspi5` machine is a small in-tree
+  addition (not upstream QEMU), not a full BCM2712 model.
 - Legacy device set removed (FDC, ne2k/pcnet/rtl8139, ac97/sb16, uhci/ohci,
   cirrus-vga, PIIX IDE, ...).
 - Kept devices: e1000 + virtio-net, USB-EHCI/XHCI + HID (tablet/kbd), ICH9
@@ -91,7 +92,8 @@ way CodeOS expects and launches it.
 ./bin/ncvm -a -- -kernel \    # use the aarch64 (virt) binary; attach
   codeos-1-kernel-arm64.bin   # the arm64 kernel ELF (ramfb screen, TCG)
 ./bin/ncvm --pi 3b            # boot CodeOS on QEMU raspi3b (serial)
-./bin/ncvm --pi 4b            # boot CodeOS on QEMU raspi4b (serial)
+./bin/ncvm -pi4               # boot CodeOS on QEMU raspi4b (--pi 4b alias)
+./bin/ncvm -pi5               # boot CodeOS on the minimal raspi5 machine
 ```
 
 The preset: q35 machine, std VGA + EDID, USB EHCI + tablet/kbd, e1000
@@ -99,9 +101,18 @@ user-net with `hostfwd tcp::7070-:80` and `tcp::2222-:22`, KVM when
 `/dev/kvm` exists (x86_64 only), threaded TCG otherwise. aarch64 runs
 under TCG with a `ramfb` display, and `-monitor none` keeps the (qemu)
 monitor off stdio for both archs (override: `ncvm -- -monitor stdio`).
-`--pi 3b|4b|zero2w` selects a Pi machine, auto-locates the flat
+`--pi 3b|4b|5|zero2w` selects a Pi machine, auto-locates the flat
 `codeos-1-kernel-rpi.flat.bin` kernel and matching DTB, and uses the
 serial console (Pi video goes through the VideoCore mailbox, not ramfb).
+
+`-pi4` is shorthand for `--pi 4b` and boots the checked-in `raspi4b.dtb`.
+`-pi5` boots the checked-in `raspberrypi5.dtb` on the fork's in-tree
+`raspi5` machine. That machine is deliberately minimal: RAM at address 0,
+the PL011 console at `0x107d001000` (9.216 MHz UARTCLK) and a mailbox
+register window at `0x107c013880`. It is enough for the CodeOS serial boot
+and shell, but it is not a BCM2712 model (no PCIe, GPIO, clocks or
+VideoCore GPU). On a build without `raspi5`, the launcher prints a clear
+rebuild hint and exits instead of hanging on an unmapped UART.
 
 The ISO is located automatically (env `NCVM_ISO`, `./codeos-1.0.iso`,
 `../CodeOS/kernel/`, `~/CodeOS/kernel/`, `~/Projects/CodeOS/kernel/`); build

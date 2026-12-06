@@ -41,4 +41,7 @@ int gpu_set_mode(uint32_t width, uint32_t height);
 /* Query backend name */
 const char *gpu_backend_name(void);
 
+/* The backend selected by gpu_init() without re-probing. */
+gpu_backend_t gpu_active_backend(void);
+
 #endif

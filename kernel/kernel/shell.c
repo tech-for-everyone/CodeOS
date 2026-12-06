@@ -25,6 +25,9 @@
 #include "../drivers/drivers.h"
 #include "../drivers/mouse_g305.h"
 #include "../drivers/kbd_aula_f87.h"
+#include "../drivers/nvidia.h"
+#include "../drivers/nvidia_accel.h"
+#include "gpu_accel.h"
 #include "../drivers/e1000.h"
 #include "../drivers/usb.h"
 #include "desktop.h"
@@ -286,7 +289,8 @@ static const char *builtins[] = {
     "mktemp", "expand", "sync", "exit", "read", "wait", "beep",
     "printenv", "cut", "comm", "ascii", "fortune", "banner",
     "download", "post",
-    "sysinfo", "meminfo", "stats", "devices", "heapstat",
+    "sysinfo", "meminfo", "stats", "devices", "heapstat", "nvidia",
+    "gpuaccel",
     "desktop", "panel", "usb",
     "clamscan", "secaudit", "secintegrity", "secfw", "secstatus", "secthreat",
     "adblock",
@@ -4356,6 +4360,27 @@ static void cmd_driver_detect(void) {
     }
 }
 
+static void cmd_nvidia(void) {
+    nvidia_gpu_info_t info;
+
+    if (!nvidia_last_info(&info)) {
+        /* The driver registry normally probes during boot; a live probe here
+         * keeps the command useful if the registry has not run yet. */
+        if (!nvidia_probe(&info)) {
+            kprintf("nvidia: no NVIDIA display controller found\n");
+            return;
+        }
+    }
+    nvidia_print_info(&info);
+    nvidia_accel_refresh();
+    drivers_refresh_nvidia_accel();
+    nvidia_accel_print();
+}
+
+static void cmd_gpuaccel(void) {
+    gpu_accel_print();
+}
+
 static void cmd_heapstat(void) {
     kprintf("=== Heap Statistics ===\n");
     size_t total = mm_heap_total();
@@ -4648,6 +4673,8 @@ static void run_builtin(int argc, char **argv) {
     else if (strcmp(cmd, "stats") == 0) cmd_stats();
     else if (strcmp(cmd, "devices") == 0) cmd_devices();
     else if (strcmp(cmd, "drivers") == 0 || strcmp(cmd, "driver-detect") == 0) cmd_driver_detect();
+    else if (strcmp(cmd, "nvidia") == 0) cmd_nvidia();
+    else if (strcmp(cmd, "gpuaccel") == 0) cmd_gpuaccel();
     else if (strcmp(cmd, "heapstat") == 0) cmd_heapstat();
     else if (strcmp(cmd, "update-check") == 0) cmd_update_check(argc, argv);
     else if (strcmp(cmd, "update-status") == 0) cmd_update_status(argc, argv);

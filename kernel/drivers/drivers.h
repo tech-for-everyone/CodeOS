@@ -55,4 +55,8 @@ driver_module_t *driver_find_module(const char *name);
 int              driver_is_loaded(const char *name);
 void            *driver_get_ram_address(const char *name);
 
+/* Re-copy the NVIDIA acceleration status into the loader's RAM block after a
+ * post-filesystem refresh.  No-op when the module was never loaded. */
+void             drivers_refresh_nvidia_accel(void);
+
 #endif /* DRIVERS_H */

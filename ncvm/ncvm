@@ -24,7 +24,9 @@
 #   ncvm --uefi              use UEFI firmware if available
 #   ncvm -a                  boot aarch64 (virt machine)
 #   ncvm -a --os codeos      boot CodeOS/Zircon arm64
-#   ncvm --pi 3b|4b|zero2w   boot Raspberry Pi (DTB auto-found)
+#   ncvm -pi4                boot Raspberry Pi 4B (alias for --pi 4b)
+#   ncvm -pi5                boot Raspberry Pi 5 (minimal raspi5 machine)
+#   ncvm --pi 3b|4b|5|zero2w boot Raspberry Pi (DTB auto-found)
 #   ncvm -- <args>           pass extra args straight to QEMU
 #   ncvm --help
 #
@@ -70,9 +72,11 @@ Options:
   -c <cores>         CPU cores (default: 2)
   -n                 Headless mode (serial on stdio)
   -a                 Use aarch64/ARM64 (virt machine)
+  -pi4               Boot Raspberry Pi 4B (same as --pi 4b)
+  -pi5               Boot Raspberry Pi 5 (minimal raspi5 machine)
   --pi <model>       Boot Raspberry Pi: 3b (raspi3b), 4b (raspi4b),
-                     zero2w (raspi3b + Zero 2 W DTB). Finds kernel8.img
-                     and the matching DTB from the CodeOS tree.
+                     5 (raspi5), zero2w (raspi3b + Zero 2 W DTB). Finds
+                     kernel8.img and the matching DTB from the CodeOS tree.
   --uefi             Use UEFI firmware (OVMF/edk2) if available
   --kernel <path>    Boot kernel directly (aarch64 or custom)
   --initrd <path>    Initrd for direct kernel boot
@@ -85,8 +89,9 @@ Examples:
   ncvm --disk ubuntu.qcow2                # Boot from disk
   ncvm -a --os codeos                     # Boot CodeOS ARM64 (virt)
   ncvm --pi 3b                            # Boot CodeOS on raspi3b
-  ncvm --pi 4b                            # Boot CodeOS on raspi4b
+  ncvm -pi4                               # Boot CodeOS on raspi4b
   ncvm --pi zero2w                        # Boot with Zero 2 W DTB
+  ncvm -pi5                               # Boot CodeOS on raspi5
 
 Environment:
   NCVM_OS            Default OS profile
@@ -104,7 +109,9 @@ while [ $# -gt 0 ]; do
               CPUS="$2"; shift 2 ;;
         -n)   HEADLESS=1; shift ;;
         -a)   ARCH="aarch64"; shift ;;
-        --pi) [ $# -ge 2 ] || { echo "ncvm: --pi needs a model (3b|4b|zero2w)" >&2; exit 1; }
+        -pi4) PI_MODEL="4b"; ARCH="aarch64"; shift ;;
+        -pi5) PI_MODEL="5"; ARCH="aarch64"; shift ;;
+        --pi) [ $# -ge 2 ] || { echo "ncvm: --pi needs a model (3b|4b|5|zero2w)" >&2; exit 1; }
               PI_MODEL="$2"; ARCH="aarch64"; shift 2 ;;
         --os) [ $# -ge 2 ] || { echo "ncvm: --os needs a value" >&2; exit 1; }
               OS="$2"; shift 2 ;;
@@ -475,8 +482,22 @@ else
                 local_m="raspi4b"; local_cpu="cortex-a72"; MEM="2G"
                 local_dtb="raspi4b.dtb"
                 ;;
+            5|pi5|raspi5)
+                # The in-tree ncvm fork carries a minimal raspi5 (BCM2712)
+                # machine.  Probe the binary so an older build gives a clear
+                # message rather than hanging on an unmapped UART.
+                if "$QEMU" -machine help 2>/dev/null | grep -qE '^raspi5([[:space:]]|$)'; then
+                    local_m="raspi5"; local_cpu="cortex-a76"; MEM="2G"
+                    local_dtb="raspberrypi5.dtb"
+                else
+                    echo "ncvm: this QEMU build has no 'raspi5' machine" >&2
+                    echo "ncvm: rebuild the in-tree fork with 'cd ncvm && bash build-codeos.sh aarch64'" >&2
+                    echo "ncvm: see docs/HARDWARE.md ('Pi 5 - emulated')" >&2
+                    exit 2
+                fi
+                ;;
             *)
-                echo "ncvm: unknown Pi model '$PI_MODEL' (use 3b, 4b, or zero2w)" >&2
+                echo "ncvm: unknown Pi model '$PI_MODEL' (use 3b, 4b, 5, or zero2w)" >&2
                 exit 1
                 ;;
         esac

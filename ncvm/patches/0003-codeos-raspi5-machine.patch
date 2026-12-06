@@ -1,0 +1,203 @@
+diff --git a/hw/arm/meson.build b/hw/arm/meson.build
+index aeaf654..0dfa0ce 100644
+--- a/hw/arm/meson.build
++++ b/hw/arm/meson.build
+@@ -29,7 +29,7 @@ arm_common_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-h3.c',
+ arm_common_ss.add(when: 'CONFIG_ALLWINNER_R40', if_true: files('allwinner-r40.c', 'bananapi_m2u.c'))
+ arm_common_ss.add(when: 'CONFIG_MAX78000_SOC', if_true: files('max78000_soc.c'))
+ arm_ss.add(when: 'CONFIG_RASPI', if_true: files('bcm2836.c', 'raspi.c'))
+-arm_common_ss.add(when: ['CONFIG_RASPI', 'TARGET_AARCH64'], if_true: files('bcm2838.c', 'raspi4b.c'))
++arm_common_ss.add(when: ['CONFIG_RASPI', 'TARGET_AARCH64'], if_true: files('bcm2838.c', 'raspi4b.c', 'raspi5.c'))
+ arm_common_ss.add(when: 'CONFIG_STM32F100_SOC', if_true: files('stm32f100_soc.c'))
+ arm_common_ss.add(when: 'CONFIG_STM32F205_SOC', if_true: files('stm32f205_soc.c'))
+ arm_common_ss.add(when: 'CONFIG_STM32F405_SOC', if_true: files('stm32f405_soc.c'))
+diff --git a/hw/arm/raspi5.c b/hw/arm/raspi5.c
+new file mode 100644
+index 0000000..c053095
+--- /dev/null
++++ b/hw/arm/raspi5.c
+@@ -0,0 +1,184 @@
++/*
++ * Raspberry Pi 5 (BCM2712) minimal machine
++ *
++ * This is deliberately a small bring-up machine, not a complete BCM2712
++ * model.  It provides exactly what the CodeOS Pi kernel needs to boot:
++ *
++ *   - RAM at physical address 0 (the kernel links at 0x80000)
++ *   - the PL011 console at 0x107d001000 (9.216 MHz UARTCLK)
++ *   - a mailbox register window at 0x107c013880 that answers property
++ *     channel requests with an "unsupported" response
++ *
++ * The mailbox stub lets the kernel's framebuffer probe fail cleanly and fall
++ * back to the serial shell instead of spinning forever on an unmapped UART.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/units.h"
++#include "qapi/error.h"
++#include "qemu/error-report.h"
++#include "hw/boards.h"
++#include "hw/arm/boot.h"
++#include "hw/arm/machines-qom.h"
++#include "hw/char/pl011.h"
++#include "hw/misc/unimp.h"
++#include "hw/qdev-clock.h"
++#include "hw/qdev-properties.h"
++#include "hw/sysbus.h"
++#include "system/address-spaces.h"
++#include "system/system.h"
++#include "chardev/char.h"
++#include "target/arm/cpu.h"
++#include "qom/object.h"
++
++#define RASPI5_UART_BASE   0x107d001000ULL
++#define RASPI5_UART_CLOCK  9216000
++#define RASPI5_MBOX_BASE   0x107c013880ULL
++#define RASPI5_MBOX_SIZE   0x40
++
++#define RASPI5_MBOX_READ   0x00
++#define RASPI5_MBOX_STATUS 0x18
++#define RASPI5_MBOX_WRITE  0x20
++
++#define RASPI5_MBOX_FULL   (1U << 31)
++#define RASPI5_MBOX_EMPTY  (1U << 30)
++
++#define TYPE_RASPI5_MACHINE MACHINE_TYPE_NAME("raspi5")
++OBJECT_DECLARE_SIMPLE_TYPE(Raspi5MachineState, RASPI5_MACHINE)
++
++struct Raspi5MachineState {
++    MachineState parent;
++
++    struct arm_boot_info binfo;
++    MemoryRegion mbox;
++    uint32_t mbox_response;
++    bool mbox_pending;
++};
++
++static uint64_t raspi5_mbox_read(void *opaque, hwaddr offset, unsigned size)
++{
++    Raspi5MachineState *s = opaque;
++
++    switch (offset) {
++    case RASPI5_MBOX_READ:
++        s->mbox_pending = false;
++        return s->mbox_response;
++    case RASPI5_MBOX_STATUS:
++        /* A write is immediately answered, so FULL is never set.  Report
++         * EMPTY only when there is no response waiting to be read. */
++        return s->mbox_pending ? 0 : RASPI5_MBOX_EMPTY;
++    default:
++        return 0;
++    }
++}
++
++static void raspi5_mbox_write(void *opaque, hwaddr offset,
++                              uint64_t value, unsigned size)
++{
++    Raspi5MachineState *s = opaque;
++
++    if (offset == RASPI5_MBOX_WRITE) {
++        s->mbox_response = value;
++        s->mbox_pending = true;
++    }
++}
++
++static const MemoryRegionOps raspi5_mbox_ops = {
++    .read = raspi5_mbox_read,
++    .write = raspi5_mbox_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = {
++        .min_access_size = 4,
++        .max_access_size = 4,
++    },
++    .impl = {
++        .min_access_size = 4,
++        .max_access_size = 4,
++    },
++};
++
++static void raspi5_init(MachineState *machine)
++{
++    Raspi5MachineState *s = RASPI5_MACHINE(machine);
++    MemoryRegion *sysmem = get_system_memory();
++    DeviceState *uart;
++    Clock *uartclk;
++    ARMCPU *cpu;
++
++    if (!machine->kernel_filename) {
++        error_report("raspi5: -kernel is required");
++        exit(1);
++    }
++    if (!machine->dtb) {
++        error_report("raspi5: -dtb is required "
++                     "(use kernel/dts/raspberrypi5.dtb)");
++        exit(1);
++    }
++
++    if (!machine->ram) {
++        error_report("raspi5: no RAM backend");
++        exit(1);
++    }
++    memory_region_add_subregion(sysmem, 0, machine->ram);
++
++    memory_region_init_io(&s->mbox, OBJECT(machine), &raspi5_mbox_ops, s,
++                          "raspi5-mbox", RASPI5_MBOX_SIZE);
++    memory_region_add_subregion(sysmem, RASPI5_MBOX_BASE, &s->mbox);
++
++    /* The real UARTCLK on a Pi 5 is 9.216 MHz.  QEMU's PL011 only uses the
++     * clock to report the programmed baud rate, but connecting it keeps the
++     * register model consistent with the DTB. */
++    uartclk = clock_new(OBJECT(machine), "uartclk");
++    clock_set_hz(uartclk, RASPI5_UART_CLOCK);
++
++    uart = qdev_new(TYPE_PL011);
++    qdev_prop_set_chr(uart, "chardev", serial_hd(0));
++    qdev_connect_clock_in(uart, "clk", uartclk);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(uart), &error_fatal);
++    sysbus_mmio_map(SYS_BUS_DEVICE(uart), 0, RASPI5_UART_BASE);
++
++    /* The rest of the BCM2712 peripheral space (GPIO, clocks, PCIe, ...) is
++     * not needed for the serial shell.  Cover the low peripheral window so
++     * speculative or driver probes read zero instead of faulting. */
++    create_unimplemented_device("raspi5-peripherals", 0x107c000000ULL,
++                                0x01000000ULL);
++
++    cpu = ARM_CPU(cpu_create(machine->cpu_type));
++
++    s->binfo.ram_size = machine->ram_size;
++    s->binfo.loader_start = 0;
++    s->binfo.psci_conduit = QEMU_PSCI_CONDUIT_DISABLED;
++    arm_load_kernel(cpu, machine, &s->binfo);
++}
++
++static void raspi5_machine_class_init(ObjectClass *oc, const void *data)
++{
++    MachineClass *mc = MACHINE_CLASS(oc);
++
++    mc->desc = "Raspberry Pi 5 (BCM2712, minimal)";
++    mc->init = raspi5_init;
++    mc->default_cpu_type = ARM_CPU_TYPE_NAME("cortex-a76");
++    mc->default_ram_size = 2 * GiB;
++    mc->default_ram_id = "raspi5.ram";
++    mc->default_cpus = mc->min_cpus = mc->max_cpus = 1;
++    mc->no_parallel = 1;
++    mc->no_floppy = 1;
++    mc->no_cdrom = 1;
++}
++
++static const TypeInfo raspi5_machine_type = {
++    .name = TYPE_RASPI5_MACHINE,
++    .parent = TYPE_MACHINE,
++    .instance_size = sizeof(Raspi5MachineState),
++    .class_init = raspi5_machine_class_init,
++    .interfaces = aarch64_machine_interfaces,
++};
++
++static void raspi5_machine_register_type(void)
++{
++    type_register_static(&raspi5_machine_type);
++}
++
++type_init(raspi5_machine_register_type)
