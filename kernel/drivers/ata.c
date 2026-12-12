@@ -100,12 +100,18 @@ void ata_get_info(int *sectors, int *is_lba) {
 }
 
 static int ata_poll(void) {
+    uint8_t st = 0;
     for (int i = 0; i < 1000000; i++) {
-        uint8_t st = inb(ata_io_base + ATA_STATUS);
-        if (!(st & ATA_SR_BSY) && (st & ATA_SR_DRQ)) return 1;
+        st = inb(ata_io_base + ATA_STATUS);
+        if (!(st & ATA_SR_BSY) && (st & ATA_SR_DRQ)) {
+            if (i > 100000) { extern void kprintf(const char *, ...); kprintf("DBG13 slowpoll i=%d st=0x%x\n", i, st); }
+            return 1;
+        }
         if (st & ATA_SR_ERR) return -1;
         if (i % 100 == 0) asm volatile("pause");
     }
+    /* TEMP DBG13 */ extern void kprintf(const char *, ...);
+    kprintf("DBG13 ata_poll timeout st=0x%x io=%x\n", st, ata_io_base);
     return -1;
 }
 
@@ -155,7 +161,8 @@ int ata_write_sectors(uint32_t lba, uint8_t count, const void *buf) {
             if (!(st & ATA_SR_BSY)) break;
             asm volatile("pause");
         }
-        if (timeout <= 0) return -1;
+        if (timeout <= 0) { extern void kprintf(const char *, ...); kprintf("DBG13 write BSY timeout\n"); return -1; }
+        if (timeout < 900000) { extern void kprintf(const char *, ...); kprintf("DBG13 write slowbsy rem=%d\n", timeout); }
     }
     return count * ATA_SECTOR_SIZE;
 }

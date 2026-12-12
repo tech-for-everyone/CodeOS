@@ -105,17 +105,29 @@ void gdt_tss_init(void) {
     uint16_t tss_sel = GDT_TSS;
     __asm__ volatile("ltr %0" : : "r"(tss_sel));
 
-    /* All hardware IRQs (vectors 32-47) → IST1. CPU delivery pushes 5 qwords
-     * below the interrupted RSP, clobbering the 128-byte SysV red zone —
-     * prebuilt components (e.g. Qt libs) may use it. isr_common relocates the
-     * full interrupt frame from IST to [interrupted_rsp - 128 - 176] on the
-     * thread stack (below the red zone) so the red zone is preserved and the
-     * timer's yield-from-IRQ / ctx_switch path still operates on the thread
-     * stack. */
-    for (int v = 32; v <= 47; v++)
-        idt_set_ist(v, 1);
-
-    kprintf("GDT/TSS: initialized (tss=0x%lx ist1=%lx irq32-47->IST1)\n",
+    /* Hardware IRQs (vectors 32-47) deliberately do NOT use IST.
+     *
+     * This previously routed all of them through IST1 on the assumption
+     * that delivery pushes a full SS/RSP/RFLAGS/CS/RIP frame that
+     * isr_common could relocate by frame->rsp.  On real hardware an IST
+     * delivery from ring 0 pushes only RIP/CS/RFLAGS -- there is no
+     * saved RSP to relocate by, the slot read as frame->rsp is whatever
+     * qword sits above the frame on the IST stack, and every ring0 IRQ
+     * frame landed at a fixed garbage BSS address.  A yield-from-IRQ
+     * saved its context on top of that frame and the next IRQ overwrote
+     * it, so the KVM boot wedged once threads started switching on
+     * timer ticks (the ncvm probe's ext2 writes were just where it
+     * surfaced).  QEMU's TCG pushes a full frame for IST delivery,
+     * which is why the same image booted fine under emulation.
+     *
+     * Without IST, ring0 delivery leaves the frame on the interrupted
+     * kernel stack (isr_common needs no relocation there, and the
+     * same-privilege iretq restores RSP exactly), while ring3 delivery
+     * still switches stacks via TSS RSP0 with a full frame, which
+     * isr_common relocates below the user red zone as before.  The IST1
+     * stack above stays allocated (and the gate field free) in case a
+     * future fatal-exception handler wants it. */
+    kprintf("GDT/TSS: initialized (tss=0x%lx ist1=%lx irq32-47->current-stack)\n",
             (uint64_t)tss_entry, tss_entry->ist[0]);
 }
 

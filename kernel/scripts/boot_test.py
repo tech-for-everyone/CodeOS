@@ -24,13 +24,28 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 KERNEL_DIR = os.path.dirname(SCRIPT_DIR)
 
 DEFAULT_TIMEOUT = 75
-QEMU_EXTRA_ARGS = ["-machine", "q35", "-vga", "std", "-m", "4G", "-smp", "5",
+# -machine pc (i440fx), not q35: the kernel's ATA driver only finds the
+# disk on the IDE controller, and run-iso attaches the pre-baked disk.img
+# explicitly (the copy inside the ISO is inert -- see kernel/AGENTS.md).
+# q35 + no disk boots with "storage: no block device found" and still
+# prints most of the messages below, which is how this test used to pass
+# parts of its checks on a boot with no writable layer at all.
+QEMU_EXTRA_ARGS = ["-machine", "pc", "-vga", "std", "-m", "2G", "-smp", "2",
                     "-display", "none", "-global", "VGA.edid=on"]
 
 REQUIRED_MESSAGES = [
     "CodeOS",
     "kernel",
+]
+
+# Exactly one of these must appear: with the Qt archives linked the
+# desktop takes over ("Qt6: Full desktop running" and qt_desktop_run()
+# never returns, so there is no shell prompt); without them the boot
+# falls back to the kernel shell.  Requiring the Qt line unconditionally
+# failed every fallback build.
+REQUIRED_ANY = [
     "Qt6: Full desktop running",
+    "root#",
 ]
 
 OPTIONAL_MESSAGES = [
@@ -66,13 +81,15 @@ def find_flat_bin():
     return None
 
 
-def run_qemu(kernel_path, serial_log, timeout, boot_from="iso"):
+def run_qemu(kernel_path, serial_log, timeout, boot_from="iso", disk_path=None):
     if boot_from == "iso":
         cmd = ["qemu-system-x86_64"] + QEMU_EXTRA_ARGS + [
             "-serial", f"file:{serial_log}",
             "-boot", "order=d",
             "-cdrom", kernel_path,
         ]
+        if disk_path:
+            cmd += ["-drive", f"file={disk_path},format=raw,if=ide"]
     else:
         cmd = ["qemu-system-x86_64"] + QEMU_EXTRA_ARGS + [
             "-serial", f"file:{serial_log}",
@@ -168,10 +185,20 @@ def main():
     with tempfile.NamedTemporaryFile(suffix=".log", delete=False) as tmp:
         serial_log = tmp.name
 
+    # Boot writes to the disk image; attach a throwaway copy so a test
+    # run neither mutates the shipped disk.img nor depends on its state.
+    disk_copy = None
+    src_disk = os.path.join(KERNEL_DIR, "disk.img")
+    if boot_from == "iso" and os.path.exists(src_disk):
+        import shutil
+        fd, disk_copy = tempfile.mkstemp(suffix=".img")
+        os.close(fd)
+        shutil.copyfile(src_disk, disk_copy)
+
     try:
         print(f"  Booting QEMU...")
         start = time.time()
-        run_qemu(kernel_path, serial_log, timeout, boot_from)
+        run_qemu(kernel_path, serial_log, timeout, boot_from, disk_copy)
         elapsed = time.time() - start
         print(f"  QEMU exited after {elapsed:.1f}s")
 
@@ -194,6 +221,14 @@ def main():
             print(f"  [OK]  {msg}")
         for msg in results["required_missing"]:
             print(f"  [FAIL] {msg}")
+
+        any_found = [m for m in REQUIRED_ANY
+                     if re.search(m, serial_text, re.IGNORECASE)]
+        if any_found:
+            print(f"  [OK]  one of {REQUIRED_ANY}: {any_found[0]}")
+        else:
+            print(f"  [FAIL] none of {REQUIRED_ANY}")
+            results["required_missing"].append("one of " + str(REQUIRED_ANY))
 
         if results["optional_found"]:
             print(f"\nOptional messages found:")
@@ -218,6 +253,8 @@ def main():
 
     finally:
         os.unlink(serial_log)
+        if disk_copy:
+            os.unlink(disk_copy)
 
 
 if __name__ == "__main__":

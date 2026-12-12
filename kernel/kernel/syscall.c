@@ -3364,9 +3364,21 @@ static void syscall_irq(int_frame_t *frame) {
     thread_t *cur = sched_current();
     if (cur) cur->syscall_frame = frame;
 
+    int dbg12 = (cur && strncmp(cur->name, "ncvm", 4) == 0);
+    if (dbg12)
+        kprintf("DBG12 entry nr=%lu rip=%lx rsp=%lx rax=%lx\n", n, frame->rip, frame->rsp, frame->rax);
     sched_preempt_disable();
+    int dbg11 = (n == SYSCALL_MKDIR || n == SYSCALL_OPEN || n == SYSCALL_PWRITE ||
+                 n == SYSCALL_CLOSE || n == SYSCALL_READDIR || n == SYSCALL_UNLINK);
+    if (dbg11)
+        kprintf("DBG11 enter nr=%lu a1=%lx a2=%lx tid=%d %s\n", n, a1, a2,
+                cur ? cur->tid : -1, cur ? cur->name : "?");
     int64_t ret = syscall_handler(n, a1, a2, a3, a4, a5, a6);
+    if (dbg11)
+        kprintf("DBG11 exit nr=%lu ret=%ld tid=%d\n", n, ret, cur ? cur->tid : -1);
     frame->rax = (uint64_t)ret;
+    if (dbg12)
+        kprintf("DBG12 return nr=%lu ret=%ld rip=%lx rsp=%lx\n", n, ret, frame->rip, frame->rsp);
     if (cur) cur->syscall_frame = 0;
     sched_preempt_enable();
 

@@ -106,9 +106,16 @@ else
     KVM ?= -accel kvm
     QEMU_MEM ?= -m 512M
     
-    # FIXED: Re-routed from 8080 to 7070 to clear the SearXNG port conflict
-    QEMU_NET ?= -netdev user,id=net0,hostfwd=tcp::7070-:80,hostfwd=tcp::2222-:22 -device e1000,netdev=net0
-    QEMU_WIFI ?= -netdev user,id=wifi,hostfwd=tcp::7070-:80,hostfwd=tcp::2222-:22,dhcpstart=10.0.2.100 -device e1000,netdev=wifi
+    # Host-forward ports are overridable (QEMU_HTTP_PORT/QEMU_SSH_PORT):
+    # 2222 and 7070 are commonly taken by other dev services (an ssh
+    # test server, SearXNG, a second QEMU), and QEMU refuses to start at
+    # all ("Could not set up host forwarding rule") when either is busy.
+    # Defaults keep the historical values: 7070 was already a re-route
+    # from 8080 to clear a SearXNG conflict.
+    QEMU_HTTP_PORT ?= 7070
+    QEMU_SSH_PORT ?= 2222
+    QEMU_NET ?= -netdev user,id=net0,hostfwd=tcp::$(QEMU_HTTP_PORT)-:80,hostfwd=tcp::$(QEMU_SSH_PORT)-:22 -device e1000,netdev=net0
+    QEMU_WIFI ?= -netdev user,id=wifi,hostfwd=tcp::$(QEMU_HTTP_PORT)-:80,hostfwd=tcp::$(QEMU_SSH_PORT)-:22,dhcpstart=10.0.2.100 -device e1000,netdev=wifi
     
     # Two distinct disk images, deliberately named apart so neither can clobber
     # the other:

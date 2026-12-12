@@ -39,6 +39,11 @@ ARM64_UI="${ARM64_UI:-codeos}"
 ACCEL="${CODEOS_ACCEL:-auto}"
 NETWORK="${CODEOS_NETWORK:-1}"
 USB="${CODEOS_USB:-1}"
+# Host ports for the user-net forwards (guest 80/22).  2222 in particular
+# is often taken by an unrelated ssh/test service, and QEMU then refuses
+# to start ("Could not set up host forwarding rule") after the build.
+HTTP_PORT="${CODEOS_HTTP_PORT:-7070}"
+SSH_PORT="${CODEOS_SSH_PORT:-2222}"
 DISK_OVERRIDE="${CODEOS_DISK:-}"
 
 bool_on() {
@@ -67,6 +72,7 @@ usage() {
     echo "  CODEOS_ARCH    Same as -a, used when stdin is not a terminal"
     echo "  CODEOS_ACCEL   auto (default), kvm or tcg"
     echo "  CODEOS_NETWORK 1 (default) enables user-mode networking, 0 disables it"
+    echo "  CODEOS_HTTP_PORT / CODEOS_SSH_PORT  Host ports forwarded to guest 80/22 (default 7070/2222)"
     echo "  CODEOS_USB     1 (default) adds USB tablet/keyboard, 0 disables them"
     echo "  CODEOS_DISK    Writable ext2 image to attach instead of ./disk.img"
     echo "  ARM64_UI       codeos (default) or zircon for the arm64 image"
@@ -249,8 +255,18 @@ else
 
     # Network
     if bool_on "$NETWORK"; then
+        # Fail fast with an actionable message if a forward port is taken:
+        # QEMU's own "Could not set up host forwarding rule" is easy to
+        # miss after a long build, and the boot then never starts.
+        for port in "$HTTP_PORT" "$SSH_PORT"; do
+            if ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("0.0.0.0", int(sys.argv[1]))); s.close()' "$port" 2>/dev/null; then
+                error "host port $port is already in use -- QEMU cannot forward to the guest"
+                error "pick another with CODEOS_HTTP_PORT / CODEOS_SSH_PORT, or disable forwards with CODEOS_NETWORK=0"
+                exit 1
+            fi
+        done
         QEMU_ARGS+=(
-            -netdev user,id=net0,hostfwd=tcp::7070-:80,hostfwd=tcp::2222-:22
+            -netdev user,id=net0,hostfwd=tcp::${HTTP_PORT}-:80,hostfwd=tcp::${SSH_PORT}-:22
             -device e1000,netdev=net0
         )
     else

@@ -40,24 +40,46 @@ isr_common:
     push rbx
     push rax
 
-    /* Relocate the 22-qword interrupt frame (176 bytes: rax..r15, vec, err,
-     * rip, cs, rflags, rsp, ss) from the current stack (IST landing pad for
-     * IRQs 32-47, or the thread stack for exceptions) to
-     *   [interrupted_rsp - 128 - 176]  (16-byte aligned)
-     * on the interrupted thread's stack, below the 128-byte SysV red zone.
-     * This preserves the red zone when delivery used IST (CPU would otherwise
-     * have clobbered it) and keeps the frame on the thread stack so the
-     * timer's yield-from-IRQ / ctx_switch path works. Safe as a no-op-style
-     * move for thread-stack deliveries. */
-    mov rbx, [rsp + 160]        /* interrupted thread RSP (frame->rsp) */
-    lea rdi, [rbx - 304]        /* 128 (red zone) + 176 (frame) */
+    /* Frame placement depends on the ring the interrupt came from
+     * (frame->cs & 3, at rsp+144):
+     *
+     *   ring 3: the CPU pushed a full 22-qword frame (SS/RSP included,
+     *     because the privilege change switched stacks via TSS RSP0).
+     *     Relocate it to [user RSP - 128 - 176], 16-byte aligned -- below
+     *     the SysV red zone, which must survive -- and run the handler on
+     *     the user stack, so a yield-from-IRQ saves its context on the
+     *     interrupted thread's own stack.  The privilege-changing iretq
+     *     loads RSP from the frame, so the epilogue's exact RSP does not
+     *     matter here.
+     *   ring 0: no relocation.  The CPU pushed only RIP/CS/RFLAGS (no
+     *     privilege change; hardware IRQs no longer use IST -- see
+     *     gdt_tss_init), so the frame is already on the interrupted stack
+     *     at [RSP - 160] and the rsp/ss slots of int_frame_t are phantom
+     *     copies of whatever sits at the top of that stack.  The pops and
+     *     add 16 below then leave RSP pointing at the RIP slot, and the
+     *     same-privilege iretq restores the interrupted RSP exactly.
+     *
+     * The old code relocated every delivery to [interrupted RSP - 304]
+     * and routed IRQs 32-47 through IST1, assuming the CPU pushes SS/RSP
+     * for IST delivery from ring 0.  It does not -- on real hardware
+     * (KVM) that delivery also pushes only RIP/CS/RFLAGS, so the qword
+     * read as frame->rsp was IST-stack trash and every ring0 IRQ frame
+     * was copied to a fixed garbage address in BSS.  A yield-from-IRQ
+     * saved its context there, the next IRQ's relocation overwrote it,
+     * and the resumed thread popped garbage: boot wedged under
+     * -accel kvm shortly after the ext2 writes of the ncvm probe, while
+     * QEMU's TCG (which pushes a full frame) booted fine. */
+    test byte ptr [rsp + 144], 3
+    jz .Ldispatch                      /* ring0: frame is on the right stack */
+    mov rbx, [rsp + 160]               /* interrupted user RSP (frame->rsp) */
+    lea rdi, [rbx - 304]               /* 128 (red zone) + 176 (frame) */
     and rdi, -16
     mov rsi, rsp
     mov rcx, 22
     cld
     rep movsq
-    lea rsp, [rdi - 176]        /* rdi advanced by 176; point at copied frame */
-
+    lea rsp, [rdi - 176]               /* rdi advanced by 176; point at frame */
+.Ldispatch:
     mov rdi, rsp
     call isr_dispatch_c
 
