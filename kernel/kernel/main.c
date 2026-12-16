@@ -401,12 +401,7 @@ static void zircon_ui_pump(void) {
         extern void input_poll(void);
         input_poll();
 
-        /* Draw the fallback desktop chrome and claim desktop shortcuts.
-         * Peeking at the queue means only Super+A is consumed here; ordinary
-         * keystrokes still reach the shell's line editor. */
-        fb_desktop_tick();
-
-        /* Update cursor position from mouse */
+        /* Update cursor position from mouse before drawing the frame. */
         extern int mouse_get_x(void);
         extern int mouse_get_y(void);
         extern void fb_cursor_move(int x, int y);
@@ -414,18 +409,23 @@ static void zircon_ui_pump(void) {
         int my = mouse_get_y();
         fb_cursor_move(mx, my);
 
+        /* Draw the fallback desktop chrome and claim desktop shortcuts.
+         * fb_desktop_tick() hides/restores the cursor around its redraw so
+         * moving the pointer does not leave ghost copies behind. */
+        fb_desktop_tick();
+
         /* Route mouse events to compositor */
         extern int mouse_get_buttons(void);
         extern void user_wm_input_pointer(int x, int y, int pressed);
         user_wm_input_pointer(mx, my, mouse_get_buttons() & 1);
 
-        /* Render cursor on top of framebuffer */
-        extern void fb_cursor_render(void);
-        fb_cursor_render();
-
         /* Drive user-window bridge (creates/blits/destroys windows) */
         extern void user_wm_tick(void);
         user_wm_tick();
+
+        /* Final cursor render in case user_wm_tick drew over it. */
+        extern void fb_cursor_render(void);
+        fb_cursor_render();
 
         /* ~60 Hz frame pacing */
         extern void sched_sleep_ms(uint64_t ms);
@@ -805,8 +805,11 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         ncvm_probe_run();
         {
             uint64_t nv_start = timer_get_milliseconds();
+            /* The self-test performs real ext2 writes on the boot disk;
+             * under KVM each ATA poll/write costs a VM exit per port
+             * access, so give it longer than the pure-compute probes. */
             while (!ncvm_probe_finished() &&
-                   timer_get_milliseconds() - nv_start < 5000)
+                   timer_get_milliseconds() - nv_start < 15000)
                 sched_yield();
             if (!ncvm_probe_finished())
                 kprintf("NCVM: selftest timed out; continuing boot\n");
@@ -974,6 +977,12 @@ void kernel_main(uint32_t magic __attribute__((unused)),
          * a 60 Hz tick to create and blit client windows.  Without it `ace`
          * only prints geometry: its WM paint commands would never reach the
          * screen and the fallback desktop would have no ACE UI entry point. */
+        /* Initialize HyperDE here too: the Qt panels manager is the only other
+         * caller, and this build has no Qt static archives, so without this
+         * the configured backend (x11/wayland) is never brought up.  The init
+         * is idempotent, so the Qt path remains correct when it is linked. */
+        extern void hyperde_shell_init(void);
+        hyperde_shell_init();
         extern int sched_create_thread(const char *name, void (*entry)(void));
         sched_create_thread("fb-ui", zircon_ui_pump);
     }

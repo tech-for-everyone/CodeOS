@@ -405,9 +405,23 @@ void prs_present_frame(void) {
  * the active framebuffer after X11 surfaces have been composited, so the bar
  * and window chrome sit on top. */
 extern void hyperde_shell_pump(void *wm);
+extern int hyperde_config_backend(void);
+extern int hyperde_wl_surface_count(void);
+extern void hyperde_wl_compose(uint32_t *dst, uint32_t stride, uint32_t w,
+                               uint32_t h, int clip_top, int clip_bottom);
 
 void prs_compose_frame(void *wm) {
     prs_present_frame();
+    /* Wayland backend: blit committed wl_shm surfaces after X11 present but
+     * before shell chrome so the bar/dock remain on top.  No-op when empty. */
+    if (hyperde_config_backend() == 1 && hyperde_wl_surface_count() > 0) {
+        uint32_t *dst = fb_get_active_buffer();
+        uint32_t w = fb_getwidth();
+        uint32_t h = fb_getheight();
+        int pitch = fb_get_pitch();
+        uint32_t stride = pitch > 0 ? (uint32_t)pitch / 4u : w;
+        if (dst && w && h) hyperde_wl_compose(dst, stride, w, h, 0, (int)h);
+    }
     hyperde_shell_pump(wm);
 }
 

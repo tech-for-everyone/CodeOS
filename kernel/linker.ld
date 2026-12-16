@@ -45,8 +45,10 @@ SECTIONS
      * are laid out with everything else, and the image has one segment.
      */
     .text : AT(ADDR(.text) - _kernel_virt_base) {
+        _kernel_text_start = .;
         *(.text*)
         *(.ltext*)
+        _kernel_text_end = .;
     }
 
     . = ALIGN(32);

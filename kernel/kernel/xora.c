@@ -365,25 +365,30 @@ void cmd_nettest(int argc, char **argv) {
                 (resolved >> 16) & 0xFF, (resolved >> 24) & 0xFF);
     kprintf("\n");
 
-    /* Layer 5: TCP connect to gateway (port 80) */
+    /* Layer 5: TCP connect to gateway (port 80) — optional diagnostic.
+     * QEMU usernet/bare-metal gateways often do not serve HTTP; ARP+ICMP+DNS
+     * above already prove the NIC/IP stack works. */
     int tcp_fd = tcp_connect(gw, 80);
-    kprintf("[TCP]     connect gateway:80: %s\n",
-            tcp_fd >= 0 ? "OK" : "FAIL");
-    if (tcp_fd >= 0) tcp_close(tcp_fd);
+    if (tcp_fd >= 0) {
+        kprintf("[TCP]     connect gateway:80: OK\n");
+        tcp_close(tcp_fd);
+    } else {
+        kprintf("[TCP]     connect gateway:80: SKIP (no gateway http service)\n");
+    }
 
-    /* Layer 6: HTTP GET */
+    /* Layer 6: HTTP GET (optional; depends on a gateway HTTP service). */
     char http_buf[256];
     int http_len = http_get("10.0.2.2", 80, "/", http_buf, sizeof(http_buf) - 1);
-    kprintf("[HTTP]    GET 10.0.2.2:80/: %s",
-            http_len > 0 ? "OK" : "FAIL");
     if (http_len > 0) {
         http_buf[http_len] = 0;
-        kprintf(" (%d bytes)", http_len);
+        kprintf("[HTTP]    GET 10.0.2.2:80/: OK (%d bytes)", http_len);
         char *nl = memchr(http_buf, '\n', http_len);
         if (nl) *nl = 0;
         kprintf("\n          response: %.80s", http_buf);
+        kprintf("\n");
+    } else {
+        kprintf("[HTTP]    GET 10.0.2.2:80/: SKIP (no gateway http service)\n");
     }
-    kprintf("\n");
 
     kprintf("\n═══ done ═══\n");
 }

@@ -63,6 +63,15 @@ typedef struct thread {
      * allocated on first user-mode entry (UMODE_KSTACK_SIZE bytes). */
     struct process *proc;
     int owns_proc;
+    /* Non-zero while this thread is inside sched_yield().  A timer IRQ that
+     * arrives during that window must not re-enter the scheduler: doing so
+     * nests a fresh IRQ + isr_dispatch_c + sched_yield chain on this thread's
+     * stack, and because the resume point sits immediately after the
+     * ctx_switch `sti`, the next pending tick fires there and nests again.
+     * The chain is never unwound and walks the thread off its stack.  IRQ
+     * preemption is deferred instead; need_resched stays set and the next
+     * tick outside the scheduler honours it. */
+    int in_yield;
     uint64_t rsp0_top;
 
     /* ── Per-thread user-mode session state ──

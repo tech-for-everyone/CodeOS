@@ -408,7 +408,8 @@ HYPERDE_CXX = $(HYPERDE_DIR)/hyperde_shell.cpp \
               $(HYPERDE_DIR)/hyperde_theme.cpp \
               $(HYPERDE_DIR)/hyperde_keybind.cpp \
               $(HYPERDE_DIR)/hyperde_launcher.cpp \
-              $(HYPERDE_DIR)/hyperde_notify.cpp
+              $(HYPERDE_DIR)/hyperde_notify.cpp \
+              $(HYPERDE_DIR)/hyperde_wayland.cpp
 
 # ── CDP Bridge for Chromium (runs in debian-minimal container) ──
 CDP_BRIDGE_SRC = ../pkgs/core/chromium-launcher/src/cdp_bridge.c

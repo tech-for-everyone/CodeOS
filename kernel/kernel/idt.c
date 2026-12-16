@@ -101,6 +101,7 @@ static const char *exc_name[32] = {
 
 extern volatile int need_resched;
 extern void sched_yield(void);
+extern int sched_current_in_yield(void);
 
 void isr_dispatch_c(int_frame_t *frame) {
     int vec = frame->vec;
@@ -112,7 +113,12 @@ void isr_dispatch_c(int_frame_t *frame) {
         outb(PIC1_CMD, PIC_EOI);
         apic_eoi();
 
-        if (need_resched && vec == 0x20) {
+        /* A tick that lands inside sched_yield() must only flag the need to
+         * reschedule.  Re-entering the scheduler here nests a fresh IRQ and
+         * scheduler frame on this thread's stack; the resume point is right
+         * after ctx_switch()'s `sti`, so the pending tick fires there and
+         * nests again, never unwinding (the stack walks off the thread). */
+        if (need_resched && vec == 0x20 && !sched_current_in_yield()) {
             need_resched = 0;
             __asm__ volatile("cli" : : : "memory");
             sched_yield();

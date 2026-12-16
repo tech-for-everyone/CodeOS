@@ -6,9 +6,9 @@ local env = require("rust_desktop_core")
 local actions = env.actions
 
 -- =========================================================================
--- X11 remains the clean-install default. Set this to "wayland" only when
--- enabling the opt-in kernel Wayland protocol backend.
-backend = "x11"
+-- Wayland is the default kernel display backend. Set this to "x11" to use
+-- the classic X11 path instead.
+backend = "wayland"
 
 -- 2. ENVIRONMENT & PREFERENCES
 -- =========================================================================

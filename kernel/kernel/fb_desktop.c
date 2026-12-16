@@ -27,6 +27,13 @@
 #include "../drivers/timer.h"
 #include "kprintf.h"
 
+/* Wayland compositor (C++).  Composes committed wl_shm surfaces when the
+ * Wayland backend is active; a no-op when there are no mapped surfaces. */
+extern int hyperde_config_backend(void);
+extern int hyperde_wl_surface_count(void);
+extern void hyperde_wl_compose(uint32_t *dst, uint32_t stride, uint32_t w,
+                               uint32_t h, int clip_top, int clip_bottom);
+
 /* Bit assigned by input.c's push_key_event() when Super is held. */
 #define FB_DESKTOP_MOD_SUPER 8
 #define FB_DESKTOP_LAUNCH_MS 3000
@@ -115,9 +122,20 @@ static void fb_desktop_draw(void)
     fb_drawstr_px((uint32_t)(tile_x + 54), (uint32_t)(tray_y + 31),
                   "Super+A", muted_fg, tray_bg);
 
-    /* Chrome is redrawn every tick beneath the cursor.  Drop the cursor's
-     * saved background so it cannot restore a pre-redraw copy of these rows. */
-    fb_cursor_invalidate();
+}
+
+/* Hide the hardware/software cursor before drawing over its saved region, then
+ * redraw it on top.  Without this the saved background becomes stale and the
+ * old cursor image is left behind on every move (trail/ghost copies). */
+static void fb_cursor_suspend(void) {
+    extern void fb_cursor_hide(void);
+    fb_cursor_hide();
+}
+static void fb_cursor_resume(void) {
+    extern void fb_cursor_show(void);
+    extern void fb_cursor_render(void);
+    fb_cursor_show();
+    fb_cursor_render();
 }
 
 void fb_desktop_tick(void)
@@ -154,7 +172,26 @@ void fb_desktop_tick(void)
     if (launch)
         fb_desktop_launch_ace();
 
+    /* Redraw chrome beneath the cursor, not over it, to avoid trails. */
+    fb_cursor_suspend();
     fb_desktop_draw();
+
+    /* Wayland compositor: blit committed wl_shm surfaces on top of the desktop
+     * but beneath the shell's later overlays.  The clip keeps the bar/dock
+     * chrome intact; surfaces are no-ops until a client commits one. */
+    if (hyperde_config_backend() == 1 && hyperde_wl_surface_count() > 0) {
+        uint32_t *dst = fb_get_active_buffer();
+        uint32_t w = fb_getwidth();
+        uint32_t h = fb_getheight();
+        int pitch = fb_get_pitch();
+        uint32_t stride = pitch > 0 ? (uint32_t)pitch / 4u : w;
+        if (dst && w && h) {
+            int top = FB_DESKTOP_BAR_H;
+            int bottom = (int)h - FB_DESKTOP_DOCK_H;
+            hyperde_wl_compose(dst, stride, w, h, top, bottom);
+        }
+    }
+    fb_cursor_resume();
 }
 
 #else /* __aarch64__ */

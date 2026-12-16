@@ -299,8 +299,14 @@ extern "C" void hyperde_shell_init(void){
     FB_Wv=fb_getwidth(); FB_Hv=fb_getheight();
     kprintf("HYPERDE: C++ shell ready fb=%dx%d bpp=%d\n",(int)FB_Wv,(int)FB_Hv,(int)fb_get_bpp());
     hyperde_config_load(HYPERDE_CONF_LUA, HYPERDE_CONF_LUA_LEN);
-    if (hyperde_config_backend()==1) kprintf("HYPERDE: backend=wayland (opt-in)\n");
-    else kprintf("HYPERDE: backend=x11 (default)\n");
+    if (hyperde_config_backend()==1) {
+        kprintf("HYPERDE: backend=wayland\n");
+        /* Exercise the in-kernel Wayland-style server dispatch.  This is the
+         * same protocol self-test the Rust backend ran before the C++ port. */
+        hyperde_wl_selftest();
+    } else {
+        kprintf("HYPERDE: backend=x11 (default)\n");
+    }
     hyperde_palette_load_config();
     kprintf("HYPERDE: compositor active=%d\n", ACTIVEv);
 }

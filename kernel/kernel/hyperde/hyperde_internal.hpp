@@ -48,6 +48,18 @@ typedef struct {
 } PrsDesktopWin;
 int prs_desktop_windows(PrsDesktopWin *buf, int max);
 
+/* Wayland-style compositor/server (hyperde_wayland.cpp).  Used when conf.lua
+ * selects backend = "wayland"; validates the wire protocol, owns wl_shm/xdg
+ * surface state, and composites committed buffers into the framebuffer. */
+int hyperde_wl_dispatch(uint32_t obj, uint32_t opcode, const uint32_t *args);
+int hyperde_wl_dispatch_wire(uint32_t obj, const uint8_t *message, size_t len);
+void hyperde_wl_reset_client(void);
+int hyperde_wl_pool_register(void *data, uint32_t size);
+int hyperde_wl_surface_count(void);
+void hyperde_wl_compose(uint32_t *dst, uint32_t stride, uint32_t w, uint32_t h,
+                        int clip_top, int clip_bottom);
+void hyperde_wl_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

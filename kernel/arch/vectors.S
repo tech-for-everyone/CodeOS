@@ -40,46 +40,34 @@ isr_common:
     push rbx
     push rax
 
-    /* Frame placement depends on the ring the interrupt came from
-     * (frame->cs & 3, at rsp+144):
+    /* Leave the interrupt frame on whatever stack the CPU chose.  The
+     * layout above is identical for both delivery paths:
      *
-     *   ring 3: the CPU pushed a full 22-qword frame (SS/RSP included,
-     *     because the privilege change switched stacks via TSS RSP0).
-     *     Relocate it to [user RSP - 128 - 176], 16-byte aligned -- below
-     *     the SysV red zone, which must survive -- and run the handler on
-     *     the user stack, so a yield-from-IRQ saves its context on the
-     *     interrupted thread's own stack.  The privilege-changing iretq
-     *     loads RSP from the frame, so the epilogue's exact RSP does not
-     *     matter here.
-     *   ring 0: no relocation.  The CPU pushed only RIP/CS/RFLAGS (no
-     *     privilege change; hardware IRQs no longer use IST -- see
-     *     gdt_tss_init), so the frame is already on the interrupted stack
-     *     at [RSP - 160] and the rsp/ss slots of int_frame_t are phantom
-     *     copies of whatever sits at the top of that stack.  The pops and
-     *     add 16 below then leave RSP pointing at the RIP slot, and the
-     *     same-privilege iretq restores the interrupted RSP exactly.
+     *   ring 0: no privilege change, so the CPU pushed RIP/CS/RFLAGS on
+     *     the interrupted kernel stack.  Hardware IRQs no longer use IST
+     *     (see gdt_tss_init), so that stack is the thread's own kernel
+     *     stack.  The rsp/ss slots of int_frame_t are phantom copies of
+     *     whatever sits above RFLAGS; nothing reads them here, and the
+     *     pops plus `add rsp,16` leave RSP on the RIP slot so iretq
+     *     restores the interrupted RSP exactly.
      *
-     * The old code relocated every delivery to [interrupted RSP - 304]
-     * and routed IRQs 32-47 through IST1, assuming the CPU pushes SS/RSP
-     * for IST delivery from ring 0.  It does not -- on real hardware
-     * (KVM) that delivery also pushes only RIP/CS/RFLAGS, so the qword
-     * read as frame->rsp was IST-stack trash and every ring0 IRQ frame
-     * was copied to a fixed garbage address in BSS.  A yield-from-IRQ
-     * saved its context there, the next IRQ's relocation overwrote it,
-     * and the resumed thread popped garbage: boot wedged under
-     * -accel kvm shortly after the ext2 writes of the ncvm probe, while
-     * QEMU's TCG (which pushes a full frame) booted fine. */
-    test byte ptr [rsp + 144], 3
-    jz .Ldispatch                      /* ring0: frame is on the right stack */
-    mov rbx, [rsp + 160]               /* interrupted user RSP (frame->rsp) */
-    lea rdi, [rbx - 304]               /* 128 (red zone) + 176 (frame) */
-    and rdi, -16
-    mov rsi, rsp
-    mov rcx, 22
-    cld
-    rep movsq
-    lea rsp, [rdi - 176]               /* rdi advanced by 176; point at frame */
-.Ldispatch:
+     *   ring 3: the privilege change loaded RSP from TSS.RSP0, i.e. the
+     *     interrupted thread's per-thread kernel stack (rsp0_top), and
+     *     pushed the full SS/RSP/RFLAGS/CS/RIP frame.  The handler must
+     *     run *there*, not on the user stack: sched_yield() switches CR3
+     *     before ctx_switch() saves the outgoing context, so a save on a
+     *     user virtual address would land in the incoming thread's
+     *     address space (or fault).  RSP0 is per-thread and mapped in
+     *     every address space, which is exactly what the context switch
+     *     needs.
+     *
+     * The kernel is built with -mno-red-zone, so there is no SysV red
+     * zone below the interrupted RSP to preserve -- relocation was only
+     * ever needed because IRQs 32-47 used to land on a shared IST stack.
+     * (The old IST code also assumed an IST delivery from ring 0 pushes
+     * SS/RSP; it does not, so frame->rsp was IST-stack trash and ring-0
+     * frames were copied to a fixed garbage address in BSS, which wedged
+     * boot under -accel kvm.) */
     mov rdi, rsp
     call isr_dispatch_c
 

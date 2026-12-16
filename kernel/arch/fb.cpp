@@ -42,6 +42,18 @@ static uint32_t *db_front = 0;     /* front buffer = physical FB */
 static uint32_t  db_buf_bytes = 0; /* size of one buffer in bytes */
 static uint32_t  db_buf_pages = 0; /* pages allocated for one buffer */
 
+/* Cursor state is touched by the fb-ui pump, the shell input loop, and
+ * user_wm_tick (invalidate).  A tiny spinlock keeps save/restore/draw
+ * consistent across threads. */
+static volatile int cursor_lock_state = 0;
+static inline void cursor_lock(void) {
+    while (__sync_lock_test_and_set(&cursor_lock_state, 1)) {
+        while (cursor_lock_state) __asm__ volatile("pause");
+    }
+}
+static inline void cursor_unlock(void) { __sync_lock_release(&cursor_lock_state); }
+
+
 static inline uint32_t *fb_base(void) {
     return (uint32_t*)phys_to_virt(fb.addr);
 }
@@ -853,16 +865,20 @@ static void cursor_restore_bg(void);
 static void cursor_draw(void);
 
 void fb_cursor_show(void) {
-    if (cursor_visible) return;
+    cursor_lock();
+    if (cursor_visible) { cursor_unlock(); return; }
     cursor_visible = 1;
     cursor_save_bg();
     cursor_draw();
+    cursor_unlock();
 }
 
 void fb_cursor_hide(void) {
-    if (!cursor_visible) return;
+    cursor_lock();
+    if (!cursor_visible) { cursor_unlock(); return; }
     cursor_visible = 0;
     cursor_restore_bg();
+    cursor_unlock();
 }
 
 static inline uint32_t *fb_ptr(int x, int y) {
@@ -958,26 +974,31 @@ void fb_cursor_move(int x, int y) {
     if (y < 0) y = 0;
     if (x >= (int)fb.width)  x = (int)fb.width - 1;
     if (y >= (int)fb.height) y = (int)fb.height - 1;
+    cursor_lock();
     cursor_x = x;
     cursor_y = y;
+    cursor_unlock();
 }
 
 void fb_cursor_render(void) {
-    if (!fb_initialized || !cursor_visible) return;
+    cursor_lock();
+    if (!fb_initialized || !cursor_visible) { cursor_unlock(); return; }
     int moved = (cursor_x != cursor_old_x || cursor_y != cursor_old_y);
     if (moved) {
         cursor_restore_bg();
         cursor_save_bg();
-    } else if (cursor_saved_valid) {
-        return;
-    } else {
+        cursor_draw();
+    } else if (!cursor_saved_valid) {
         cursor_save_bg();
+        cursor_draw();
     }
-    cursor_draw();
+    cursor_unlock();
 }
 
 void fb_cursor_invalidate(void) {
+    cursor_lock();
     cursor_saved_valid = 0;
+    cursor_unlock();
 }
 
 void fb_cursor_set_style(int style) {

@@ -23,6 +23,7 @@
 extern uint64_t syscall_kernel_rsp;
 
 static void zircapp_probe_done(void);
+static volatile int zircapp_probe_done_flag;
 
 static void zircapp_probe_thread(void) {
     uint64_t entry, stack;
@@ -30,8 +31,11 @@ static void zircapp_probe_thread(void) {
 
     kprintf("ZIRCAPP: load /bin/zircapp\n");
     if (elf_load("/bin/zircapp", &entry, &stack, &auxv) < 0) {
-        kprintf("ZIRCAPP: FAIL /bin/zircapp not embedded\n");
-        sched_exit(1);
+        /* Optional: zircapp is only embedded when the Zircon submodule is
+         * present at build time.  Skipping is not a boot/runtime failure. */
+        kprintf("ZIRCAPP: SKIP /bin/zircapp not embedded\n");
+        zircapp_probe_done_flag = 1;
+        sched_exit(0);
         return;
     }
 
@@ -49,8 +53,6 @@ static void zircapp_probe_thread(void) {
         syscall_kernel_rsp = (uint64_t)cur->syscall_stack_top;
     user_mode_enter(entry, rsp);
 }
-
-static volatile int zircapp_probe_done_flag;
 
 static void zircapp_probe_done(void) {
     int status = user_mode_last_exit_status();

@@ -24,6 +24,20 @@ volatile int need_resched;
 extern char kernel_stack[];
 extern char kernel_stack_top[];
 
+/* A saved thread context's return slot must point into real kernel text.
+ * Addresses in the kernel's .bss/.data half are data, not code: returning
+ * there raises #UD and looks like a scheduler bug only because that is where
+ * the corrupt pointer was noticed.  The old test (>= 0xffffffff80000000)
+ * accepted every kernel data address, so it could not catch this. */
+#if defined(__x86_64__)
+extern char _kernel_text_start[];
+extern char _kernel_text_end[];
+#define SCHED_RETADDR_IS_CODE(ra) \
+    ((ra) >= (uint64_t)_kernel_text_start && (ra) < (uint64_t)_kernel_text_end)
+#else
+#define SCHED_RETADDR_IS_CODE(ra) ((ra) >= 0xffffffff80000000ULL)
+#endif
+
 /* Ring buffer of recent context switches, dumped by the PF handler to
  * identify the execution path immediately before a fault. */
 #define SCHED_TRACE_MAX 32
@@ -237,6 +251,12 @@ static void reap_zombies(void) {
                 if (prev == idle_thread) break;
             }
             if (prev->next == t) prev->next = t->next;
+            /* A zombie can still be linked in a ready queue (a timer
+             * tick pushed it there while it was running, and it exited
+             * before a yield consumed the entry).  Dequeue it before
+             * the memset below, or the queue later hands out a zeroed
+             * thread_t as the next thread to run. */
+            ready_queue_remove(t);
             if (t->kernel_stack_top)
                 pmm_free_pages((uint64_t)virt_to_phys((uint64_t)t->kernel_stack_top - STACK_SIZE),
                                STACK_SIZE / PAGE_SIZE);
@@ -414,13 +434,27 @@ __attribute__((naked)) static void ctx_switch(uint64_t **old_sp __attribute__((u
     );
 }
 
+/* True while the running thread is inside the scheduler.  The IRQ path must
+ * not preempt it there (see thread_t::in_yield). */
+int sched_current_in_yield(void) {
+    return current_thread ? current_thread->in_yield : 0;
+}
+
 void sched_yield(void) {
     __asm__ volatile("cli" : : : "memory");
+
+    thread_t *me = current_thread;
+    if (me && me->in_yield) {
+        __asm__ volatile("sti" : : : "memory");
+        return;
+    }
+    if (me) me->in_yield = 1;
 
     spin_lock(&sched_lock);
 
     if (sched_in_yield) {
         spin_unlock(&sched_lock);
+        if (me) me->in_yield = 0;
         __asm__ volatile("sti" : : : "memory");
         return;
     }
@@ -493,8 +527,8 @@ void sched_yield(void) {
             uint64_t next_retaddr = 0;
             if (next->stack)
                 next_retaddr = ((uint64_t *)next->stack)[15];
+            unsigned si = sched_trace_head % SCHED_TRACE_MAX;
             {
-                unsigned si = sched_trace_head % SCHED_TRACE_MAX;
                 uint64_t rsp_now;
                 __asm__ volatile("mov %%rsp, %0" : "=r"(rsp_now));
                 sched_trace[si].prev_name = prev->name;
@@ -502,13 +536,29 @@ void sched_yield(void) {
                 sched_trace[si].prev_tid = prev->tid;
                 sched_trace[si].next_tid = next->tid;
                 sched_trace[si].prev_sp_before = (uint64_t)prev->stack;
-                sched_trace[si].prev_sp_after = 0; /* filled by context meaningfully on resume; see dump */
+                sched_trace[si].prev_sp_after = 0;
                 sched_trace[si].next_sp = (uint64_t)next->stack;
                 sched_trace[si].next_retaddr = next_retaddr;
                 sched_trace[si].cur_rsp = rsp_now;
                 sched_trace_head++;
             }
-            if (!next->stack || next_retaddr < 0xffffffff80000000ULL) {
+            if (next == idle_thread && next->kernel_stack_top &&
+                !SCHED_RETADDR_IS_CODE(next_retaddr)) {
+                /* Idle's saved context was overwritten while it was
+                 * suspended.  Idle is the one thread whose context is fully
+                 * deterministic -- entry point plus zeroed registers, no
+                 * session state -- so rebuild it in place and switch normally
+                 * instead of returning into kernel data.  Report the bad
+                 * context so the writer can be identified. */
+                uint64_t *isp = next->kernel_stack_top;
+                isp--; *isp = (uint64_t)idle_thread_entry;
+                for (int i = 0; i < 15; i++) { isp--; *isp = 0; }
+                kprintf("sched: reinitialized idle context (ret=%lx sp=%lx -> %lx)\n",
+                        next_retaddr, (uint64_t)next->stack, (uint64_t)isp);
+                next->stack = isp;
+                next_retaddr = (uint64_t)idle_thread_entry;
+            }
+            if (!next->stack || !SCHED_RETADDR_IS_CODE(next_retaddr)) {
                 kprintf("\n!!! SCHED: ctx_switch to %s tid=%d invalid context !!!\n",
                         next->name, next->tid);
                 kprintf("  prev=%s tid=%d prev_sp=%lx next_sp=%lx next_ret=%lx proc=%lx\n",
@@ -533,6 +583,8 @@ void sched_yield(void) {
             /* Resumed here when this thread is scheduled again. The scheduler
              * lock was released on the switching-out path before ctx_switch,
              * so it is not held now. */
+            sched_trace[si].prev_sp_after = (uint64_t)prev->stack;
+            if (me) me->in_yield = 0;
             __asm__ volatile("sti" : : : "memory");
             return;
         }
@@ -540,6 +592,7 @@ void sched_yield(void) {
 
     sched_in_yield = 0;
     spin_unlock(&sched_lock);
+    if (me) me->in_yield = 0;
     __asm__ volatile("sti" : : : "memory");
 }
 
