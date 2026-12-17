@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snow Desktop — CodeOS</title>
+<style>
+  :root {
+    --bar: #dededd;
+    --ink: #111111;
+    --bezel: #e9e9e9;
+    --glass-card: rgba(198, 214, 228, 0.34);
+    --glass-dock: rgba(255, 255, 255, 0.46);
+    --blur: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bezel);
+    color: var(--ink);
+    font-family: Inter, "Liberation Sans", sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  .bezel {
+    height: 100%;
+    padding: 8px;
+  }
+  .desktop {
+    position: relative;
+    height: 100%;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #6aafdf;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04);
+  }
+  canvas#wallpaper {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .topbar {
+    position: absolute;
+    z-index: 5;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px 0 14px;
+    background: var(--bar);
+    border: 3px solid #000;
+    border-radius: 999px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+  .codeos-pill{margin-left:10px;padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;letter-spacing:0.02em;}
+  .brand svg { display: block; flex: none; }
+  .activities {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    border: 0;
+    background: #0c0c0c;
+    color: #fff;
+    font: 700 16px/1 Inter, sans-serif;
+    letter-spacing: -0.01em;
+    padding: 9px 26px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .activities:hover { background: #1a1a1a; }
+  .activities[aria-pressed="true"] { background: #000; }
+
+  .badge {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    width: 176px;
+    padding: 22px 14px 16px;
+    text-align: center;
+    border-radius: 28px;
+    background: var(--glass-card);
+    border: 1px solid rgba(255, 255, 255, 0.42);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 16px 40px rgba(16, 40, 64, 0.16);
+    backdrop-filter: blur(var(--blur)) saturate(1.35);
+    -webkit-backdrop-filter: blur(var(--blur)) saturate(1.35);
+  }
+  .badge .mark {
+    position: relative;
+    width: 74px;
+    height: 74px;
+    margin: 0 auto 8px;
+  }
+  .badge .cursor {
+    position: absolute;
+    left: 34px;
+    top: 2px;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  }
+  .badge h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .badge p {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  .dock {
+    position: absolute;
+    z-index: 4;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    padding: 12px 22px 8px;
+    border-radius: 32px;
+    background: var(--glass-dock);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.75),
+      0 10px 28px rgba(30, 50, 70, 0.12);
+    backdrop-filter: blur(18px) saturate(1.45);
+    -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  }
+  .dock button {
+    width: 84px;
+    border: 0;
+    background: transparent;
+    padding: 0 0 2px;
+    cursor: pointer;
+    color: var(--ink);
+    font: 700 14px/1.1 Inter, sans-serif;
+    letter-spacing: -0.02em;
+  }
+  .dock button .icon {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 6px;
+    display: grid;
+    place-items: center;
+  }
+  .dock button:hover .icon { transform: translateY(-3px); }
+  .dock button .icon { transition: transform 160ms ease; }
+
+  .overview {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    display: none;
+    padding: 92px 7vw 120px;
+    background: rgba(18, 32, 48, 0.18);
+    backdrop-filter: blur(28px) saturate(1.2);
+    -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  }
+  .overview.open { display: block; }
+  .overview-grid {
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+    align-content: center;
+  }
+  .thumb {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    color: #fff;
+    font: 600 15px/1.2 Inter, sans-serif;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+  .thumb .shot {
+    height: 180px;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.2), rgba(255,255,255,0.05)),
+      #8fbfe0;
+    margin-bottom: 10px;
+  }
+  .thumb:hover .shot { transform: scale(1.03); }
+  .thumb .shot { transition: transform 160ms ease; }
+  .shot.browser {
+    background:
+      linear-gradient(#f4f4f4, #f4f4f4) 0 0 / 100% 28px no-repeat,
+      linear-gradient(180deg, #d7ecff, #8ec0ea);
+  }
+  .shot.settings {
+    background:
+      linear-gradient(#f4f4f4, #f4f4f4) 0 0 / 100% 28px no-repeat,
+      linear-gradient(180deg, #eef3f7, #c5d5e4);
+  }
+  .shot.desktop-shot {
+    background:
+      linear-gradient(180deg, #79b7e4 0%, #d5e7f5 42%, #123024 62%, #f4f7fb 78%);
+  }
+
+  .window {
+    position: absolute;
+    z-index: 7;
+    width: min(520px, 46vw);
+    min-height: 280px;
+    border-radius: 18px;
+    overflow: hidden;
+    background: rgba(244, 246, 248, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      0 24px 60px rgba(10, 24, 40, 0.28);
+    backdrop-filter: blur(26px) saturate(1.4);
+    -webkit-backdrop-filter: blur(26px) saturate(1.4);
+    display: none;
+    flex-direction: column;
+  }
+  .window.open { display: flex; }
+  .titlebar {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    background: rgba(255, 255, 255, 0.45);
+    cursor: grab;
+    font-weight: 650;
+    font-size: 13px;
+  }
+  .titlebar:active { cursor: grabbing; }
+  .dots { display: flex; gap: 6px; margin-right: 4px; }
+  .dots i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: block;
+  }
+  .dots .close { background: #ff5f57; cursor: pointer; }
+  .dots .min { background: #febc2e; }
+  .dots .max { background: #28c840; }
+  .body { padding: 16px 18px 18px; font-size: 14px; font-weight: 500; }
+  .url {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.7);
+    border-radius: 999px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+  }
+  .url span { color: #3d6e4f; font-weight: 700; font-size: 12px; }
+  .page h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.03em; }
+  .page p { margin: 0; color: #243140; line-height: 1.45; font-weight: 450; }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .row small { display: block; color: #4c5966; font-weight: 450; margin-top: 2px; }
+  input[type="range"] { width: 140px; }
+  .switch {
+    width: 42px;
+    height: 26px;
+    border-radius: 999px;
+    border: 0;
+    background: #c8cdd2;
+    position: relative;
+    cursor: pointer;
+    flex: none;
+  }
+  .switch.on { background: #2f8df0; }
+  .switch i {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 140ms ease;
+  }
+  .switch.on i { transform: translateX(16px); }
+</style>
+</head>
+<body>
+  <div class="bezel">
+    <div class="desktop" id="desktop">
+      <canvas id="wallpaper"></canvas>
+
+      <header class="topbar">
+        <div class="brand">
+          <span id="brand-flake"></span>
+          Snow Desktop
+        </div>
+        <button class="activities" id="activities" type="button" aria-pressed="false">Activities</button>
+      </header>
+
+      <div class="badge" id="badge">
+        <div class="mark">
+          <span id="badge-flake"></span>
+          <svg class="cursor" width="28" height="34" viewBox="0 0 28 34" aria-hidden="true">
+            <path d="M3 2.2 L3.4 26.2 L10.2 19.6 L15.6 31.2 L20.2 29.2 L14.6 17.8 L23.4 17.2 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h1>Snow Desktop</h1>
+        <p>version:0.1</p>
+      </div>
+
+      <nav class="dock" aria-label="Dock">
+        <button type="button" id="open-browser">
+          <div class="icon" id="planet"></div>
+          Browser
+        </button>
+        <button type="button" id="open-settings">
+          <div class="icon" id="gears"></div>
+          Settings
+        </button>
+      </nav>
+
+      <div class="overview" id="overview">
+        <div class="overview-grid">
+          <button class="thumb" type="button" data-open="desktop">
+            <div class="shot desktop-shot"></div>
+            Snow Desktop
+          </button>
+          <button class="thumb" type="button" data-open="browser">
+            <div class="shot browser"></div>
+            Browser
+          </button>
+          <button class="thumb" type="button" data-open="settings">
+            <div class="shot settings"></div>
+            Settings
+          </button>
+        </div>
+      </div>
+
+      <section class="window" id="win-browser" style="left: 8%; top: 18%;" aria-label="Browser">
+        <div class="titlebar" data-drag>
+          <div class="dots"><i class="close" data-close></i><i class="min"></i><i class="max"></i></div>
+          Browser
+        </div>
+        <div class="body">
+          <div class="url"><span>Secure</span> codeos.local/snow</div>
+          <div class="page">
+            <h2>Snow Desktop</h2>
+            <p>A glass desktop over an alpine wallpaper. The bar stays solid. The badge and the dock sample the pixels behind them.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="window" id="win-settings" style="right: 8%; top: 22%;" aria-label="Settings">
+        <div class="titlebar" data-drag>
+          <div class="dots"><i class="close" data-close></i><i class="min"></i><i class="max"></i></div>
+          Settings
+        </div>
+        <div class="body">
+          <div class="row">
+            <div>Glass blur<small>How soft the badge and dock look</small></div>
+            <input id="blur" type="range" min="0" max="40" value="22">
+          </div>
+          <div class="row">
+            <div>Badge<small>Center glass card</small></div>
+            <button class="switch on" id="toggle-badge" type="button" aria-pressed="true"><i></i></button>
+          </div>
+          <div class="row">
+            <div>Dock<small>Browser and Settings</small></div>
+            <button class="switch on" id="toggle-dock" type="button" aria-pressed="true"><i></i></button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+<script>
+const flake = (size) => `
+<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
+  <g fill="#3d4ed8" stroke="#2436b0" stroke-width="2" stroke-linejoin="round">
+    ${[0,60,120,180,240,300].map(d => `
+      <g transform="rotate(${d} 50 50)">
+        <polygon points="50,50 46.2,30 50,6 53.8,30"/>
+        <polygon points="50,34 36,25 39.2,20.2 50,27"/>
+        <polygon points="50,34 64,25 60.8,20.2 50,27"/>
+        <polygon points="50,20 39,13 41.5,9.2 50,15.5"/>
+        <polygon points="50,20 61,13 58.5,9.2 50,15.5"/>
+      </g>`).join("")}
+    <circle cx="50" cy="50" r="4.5" fill="#2a38b8" stroke="none"/>
+  </g>
+</svg>`;
+
+document.getElementById("brand-flake").innerHTML = flake(30);
+document.getElementById("badge-flake").innerHTML = flake(74);
+
+document.getElementById("planet").innerHTML = `
+<svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
+  <defs>
+    <radialGradient id="planetBody" cx="36%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#d7f1ff"/>
+      <stop offset="28%" stop-color="#4eb0ff"/>
+      <stop offset="62%" stop-color="#1b74e4"/>
+      <stop offset="100%" stop-color="#0a3f93"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#b9dcff"/>
+      <stop offset="50%" stop-color="#6eb6f7"/>
+      <stop offset="100%" stop-color="#d5ecff"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="34" rx="27" ry="8.2" fill="none" stroke="url(#ring)" stroke-width="3.2" transform="rotate(-22 32 32)"/>
+  <circle cx="32" cy="32" r="15.5" fill="url(#planetBody)"/>
+  <ellipse cx="27" cy="27" rx="6" ry="3.2" fill="rgba(255,255,255,0.55)" transform="rotate(-28 27 27)"/>
+  <path d="M14 40c6 3 14 4 22 2 6-1.4 12-4 16-6" fill="none" stroke="#9fd0ff" stroke-width="2.4" stroke-linecap="round" transform="rotate(-22 32 32)"/>
+</svg>`;
+
+document.getElementById("gears").innerHTML = `
+<svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
+  <g fill="#2b2b2b" fill-rule="evenodd">
+    <path d="M 34.78,23.81 L 39.97,25.06 L 39.70,29.06 L 34.39,29.61 L 33.17,32.08 L 35.96,36.63 L 32.94,39.27 L 28.80,35.90 L 26.19,36.78 L 24.94,41.97 L 20.94,41.70 L 20.39,36.39 L 17.92,35.17 L 13.37,37.96 L 10.73,34.94 L 14.10,30.80 L 13.22,28.19 L 8.03,26.94 L 8.30,22.94 L 13.61,22.39 L 14.83,19.92 L 12.04,15.37 L 15.06,12.73 L 19.20,16.10 L 21.81,15.22 L 23.06,10.03 L 27.06,10.30 L 27.61,15.61 L 30.08,16.83 L 34.63,14.04 L 37.27,17.06 L 33.90,21.20 Z M 29.00,26.00 L 28.83,27.29 L 28.33,28.50 L 27.54,29.54 L 26.50,30.33 L 25.29,30.83 L 24.00,31.00 L 22.71,30.83 L 21.50,30.33 L 20.46,29.54 L 19.67,28.50 L 19.17,27.29 L 19.00,26.00 L 19.17,24.71 L 19.67,23.50 L 20.46,22.46 L 21.50,21.67 L 22.71,21.17 L 24.00,21.00 L 25.29,21.17 L 26.50,21.67 L 27.54,22.46 L 28.33,23.50 L 28.83,24.71 Z"/>
+    <path d="M 53.64,42.36 L 56.74,45.34 L 54.79,48.17 L 50.91,46.32 L 48.92,47.45 L 48.52,51.73 L 45.09,51.97 L 44.12,47.78 L 41.99,46.92 L 38.40,49.29 L 36.08,46.75 L 38.75,43.38 L 38.09,41.19 L 34.00,39.85 L 34.54,36.45 L 38.84,36.44 L 40.14,34.55 L 38.64,30.52 L 41.62,28.83 L 44.32,32.18 L 46.60,32.02 L 48.82,28.34 L 52.01,29.61 L 51.07,33.81 L 52.61,35.50 L 56.88,34.93 L 57.87,38.22 L 54.00,40.10 Z M 49.60,40.00 L 49.48,40.93 L 49.12,41.80 L 48.55,42.55 L 47.80,43.12 L 46.93,43.48 L 46.00,43.60 L 45.07,43.48 L 44.20,43.12 L 43.45,42.55 L 42.88,41.80 L 42.52,40.93 L 42.40,40.00 L 42.52,39.07 L 42.88,38.20 L 43.45,37.45 L 44.20,36.88 L 45.07,36.52 L 46.00,36.40 L 46.93,36.52 L 47.80,36.88 L 48.55,37.45 L 49.12,38.20 L 49.48,39.07 Z"/>
+  </g>
+</svg>`;
+
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hash2(ix, iy) {
+  let n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi);
+  const c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y) {
+  let v = 0, a = 0.55, f = 1;
+  for (let i = 0; i < 5; i++) {
+    v += a * noise(x * f, y * f);
+    f *= 2.05;
+    a *= 0.5;
+  }
+  return v;
+}
+function mix(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t
+  ];
+}
+function rgb(c) {
+  return `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+}
+
+const canvas = document.getElementById("wallpaper");
+const ctx = canvas.getContext("2d", { alpha: false });
+
+function paint() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const Wcss = canvas.clientWidth;
+  const Hcss = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.floor(Wcss * dpr));
+  canvas.height = Math.max(1, Math.floor(Hcss * dpr));
+  const W = canvas.width, H = canvas.height;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+  sky.addColorStop(0, "#3e92d6");
+  sky.addColorStop(0.35, "#6eb4e6");
+  sky.addColorStop(0.72, "#b7d7ef");
+  sky.addColorStop(1, "#e7f2f8");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  const layers = [
+    { base: 0.50, amp: 0.20, seed: 2.2, freq: 0.0031, rock: [168, 198, 220], snow: [236, 244, 250], haze: 0.55 },
+    { base: 0.58, amp: 0.26, seed: 8.4, freq: 0.0044, rock: [118, 158, 196], snow: [244, 248, 252], haze: 0.28 },
+    { base: 0.66, amp: 0.30, seed: 15.1, freq: 0.0056, rock: [78, 112, 150], snow: [248, 250, 253], haze: 0.08 },
+    { base: 0.74, amp: 0.16, seed: 21.7, freq: 0.008, rock: [46, 74, 108], snow: [230, 238, 244], haze: 0 }
+  ];
+
+  for (const layer of layers) {
+    const ys = new Float32Array(W + 2);
+    for (let x = 0; x <= W; x++) {
+      const n = fbm(x * layer.freq + layer.seed, layer.seed);
+      const ridge = Math.abs(Math.sin(x * layer.freq * 2.4 + layer.seed));
+      const peak = Math.pow(ridge, 0.55);
+      ys[x] = H * layer.base - (n * 0.72 + peak * 0.55) * H * layer.amp;
+    }
+    const step = 2;
+    for (let x = 0; x < W; x += step) {
+      const slope = (ys[Math.min(W, x + step)] - ys[x]) / step;
+      const light = Math.max(0, Math.min(1, 0.62 - slope * 0.045));
+      const rock = mix(layer.rock, [255, 255, 255], light * 0.55 + layer.haze * 0.35);
+      const y0 = ys[x];
+      ctx.fillStyle = rgb(rock);
+      ctx.fillRect(x, y0, step, H - y0);
+      const snowH = (10 + light * 22) * (H / 540);
+      const snow = mix(layer.snow, layer.rock, (1 - light) * 0.45);
+      ctx.fillStyle = rgb(snow);
+      ctx.fillRect(x, y0, step, snowH);
+      if (light < 0.28) {
+        ctx.fillStyle = `rgba(20,40,70,${0.18 + layer.haze * 0.1})`;
+        ctx.fillRect(x, y0 + snowH, step, snowH * 0.7);
+      }
+    }
+  }
+
+  const fog = ctx.createLinearGradient(0, H * 0.52, 0, H * 0.74);
+  fog.addColorStop(0, "rgba(230,240,248,0)");
+  fog.addColorStop(0.45, "rgba(236,244,250,0.55)");
+  fog.addColorStop(0.7, "rgba(244,248,252,0.78)");
+  fog.addColorStop(1, "rgba(248,250,252,0)");
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, H * 0.5, W, H * 0.28);
+
+  const rand = mulberry32(0x51e0);
+  function tree(x, ground, h, shade) {
+    const dark = mix([12, 32, 24], [28, 58, 42], shade);
+    ctx.fillStyle = rgb(dark);
+    const tiers = 4;
+    for (let i = 0; i < tiers; i++) {
+      const width = h * (0.34 - i * 0.04);
+      const top = ground - h * (0.22 + i * 0.2);
+      const bot = top + h * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x + width, bot);
+      ctx.lineTo(x - width, bot);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${0.28 + shade * 0.25})`;
+      ctx.beginPath();
+      ctx.moveTo(x, top + h * 0.02);
+      ctx.lineTo(x - width * 0.72, bot - h * 0.02);
+      ctx.lineTo(x - width * 0.15, bot - h * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = rgb(dark);
+    }
+    ctx.fillStyle = "#1b2a20";
+    ctx.fillRect(x - h * 0.035, ground - h * 0.08, h * 0.07, h * 0.1);
+  }
+
+  const rows = [
+    { y: 0.70, n: 70, h: 0.07, shade: 0.65 },
+    { y: 0.745, n: 54, h: 0.095, shade: 0.4 },
+    { y: 0.79, n: 36, h: 0.12, shade: 0.15 }
+  ];
+  for (const row of rows) {
+    for (let i = 0; i < row.n; i++) {
+      const x = (i + rand() * 0.8) / row.n * W + (rand() - 0.5) * 18;
+      const h = H * row.h * (0.75 + rand() * 0.55);
+      tree(x, H * row.y + rand() * 8, h, row.shade * (0.7 + rand() * 0.5));
+    }
+  }
+
+  const snowY = H * 0.80;
+  const field = ctx.createLinearGradient(0, snowY - 10, 0, H);
+  field.addColorStop(0, "#e7eef3");
+  field.addColorStop(0.18, "#f7f9fb");
+  field.addColorStop(1, "#fbfcfd");
+  ctx.fillStyle = field;
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.lineTo(0, snowY);
+  for (let x = 0; x <= W; x += 8) {
+    const y = snowY + Math.sin(x * 0.01) * 6 + (fbm(x * 0.002, 4) - 0.5) * 16;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(W, H);
+  ctx.fill();
+
+  ctx.globalAlpha = 0.35;
+  for (let i = 0; i < 8; i++) {
+    const y = snowY + H * 0.04 + i * H * 0.018;
+    ctx.strokeStyle = i % 2 ? "rgba(190,206,218,0.45)" : "rgba(255,255,255,0.8)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= W; x += 12) {
+      ctx.lineTo(x, y + Math.sin(x * 0.008 + i) * 3);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+paint();
+window.addEventListener("resize", paint);
+
+const overview = document.getElementById("overview");
+const activities = document.getElementById("activities");
+function setOverview(open) {
+  overview.classList.toggle("open", open);
+  activities.setAttribute("aria-pressed", open ? "true" : "false");
+}
+activities.addEventListener("click", () => {
+  setOverview(!overview.classList.contains("open"));
+});
+
+function openWin(id) {
+  document.getElementById(id).classList.add("open");
+  setOverview(false);
+}
+document.getElementById("open-browser").addEventListener("click", () => openWin("win-browser"));
+document.getElementById("open-settings").addEventListener("click", () => openWin("win-settings"));
+overview.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-open]");
+  if (!btn) {
+    setOverview(false);
+    return;
+  }
+  const which = btn.dataset.open;
+  if (which === "browser") openWin("win-browser");
+  else if (which === "settings") openWin("win-settings");
+  else setOverview(false);
+});
+
+document.querySelectorAll("[data-close]").forEach(dot => {
+  dot.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dot.closest(".window").classList.remove("open");
+  });
+});
+
+document.querySelectorAll("[data-drag]").forEach(bar => {
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("[data-close]")) return;
+    const win = bar.closest(".window");
+    const rect = win.getBoundingClientRect();
+    const parent = win.parentElement.getBoundingClientRect();
+    const dx = e.clientX - rect.left;
+    const dy = e.clientY - rect.top;
+    win.style.right = "auto";
+    function move(ev) {
+      const x = Math.max(8, Math.min(ev.clientX - parent.left - dx, parent.width - 80));
+      const y = Math.max(72, Math.min(ev.clientY - parent.top - dy, parent.height - 48));
+      win.style.left = x + "px";
+      win.style.top = y + "px";
+    }
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+});
+
+const blur = document.getElementById("blur");
+blur.addEventListener("input", () => {
+  document.documentElement.style.setProperty("--blur", blur.value + "px");
+});
+
+function wireToggle(id, selector) {
+  const btn = document.getElementById(id);
+  const el = document.querySelector(selector);
+  btn.addEventListener("click", () => {
+    const on = btn.classList.toggle("on");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    el.style.display = on ? "" : "none";
+  });
+}
+wireToggle("toggle-badge", "#badge");
+wireToggle("toggle-dock", ".dock");
+</script>
+</body>
+</html>

@@ -50,6 +50,7 @@
 #include "systemm.h"
 #include "syscall.h"
 #include "netdev.h"
+#include "auth.h"
 static void run_builtin(int argc, char **argv);
 static int str_to_int(const char *s);
 extern void cmd_waydroid(int argc, char **argv);
@@ -2621,6 +2622,8 @@ static void cmd_passwd(int argc, char **argv) {
     read_password(confirm, PASS_MAX);
     if (strcmp(pass, confirm) != 0) { kprintf("passwd: passwords do not match\n"); return; }
     strcpy(users[uid].password, pass);
+    /* keep GDM/auth store in sync */
+    auth_set_password(target, pass);
     kprintf("passwd: password updated\n");
 }
 
@@ -3044,16 +3047,20 @@ static void cmd_root(int argc, char **argv) {
 }
 
 static void cmd_useradd(int argc, char **argv) {
-    if (argc < 2) { kprintf("usage: useradd <username>\n"); return; }
+    if (argc < 2) { kprintf("usage: useradd <username> [password]\n"); return; }
     if (current_uid != 0) { kprintf("useradd: only root can add users\n"); return; }
     if (user_count >= MAX_USERS) { kprintf("useradd: maximum users reached\n"); return; }
     const char *name = argv[1];
     if (strlen(name) >= USER_NAME_MAX) { kprintf("useradd: username too long\n"); return; }
     if (find_user(name) >= 0) { kprintf("useradd: user '%s' already exists\n", name); return; }
+    const char *pass = (argc > 2) ? argv[2] : "";
     strcpy(users[user_count].username, name);
     users[user_count].password[0] = 0;
+    if (pass && pass[0]) { strncpy_safe(users[user_count].password, pass, PASS_MAX); }
     users[user_count].uid = user_count;
     user_count++;
+    /* keep GDM/auth store in sync */
+    auth_add_user(name, pass ? pass : "", (uint32_t)(1000 + user_count - 1), (uint32_t)(1000 + user_count - 1));
     kprintf("useradd: user '%s' created (uid=%d)\n", name, user_count - 1);
 }
 
@@ -3063,6 +3070,7 @@ static void cmd_userdel(int argc, char **argv) {
     int uid = find_user(argv[1]);
     if (uid < 0) { kprintf("userdel: user '%s' does not exist\n", argv[1]); return; }
     if (uid == 0) { kprintf("userdel: cannot delete root\n"); return; }
+    auth_remove_user(argv[1]);
     for (int i = uid; i < user_count - 1; i++) users[i] = users[i + 1];
     user_count--;
     if (current_uid == uid) current_uid = 0;
@@ -3085,10 +3093,13 @@ static void cmd_login(int argc, char **argv) {
         kprintf("Password: ");
         char pass[PASS_MAX];
         read_password(pass, PASS_MAX);
-        if (strcmp(pass, users[uid].password) != 0) {
+        if (!auth_verify(name, pass) && strcmp(pass, users[uid].password) != 0) {
             kprintf("Login incorrect\n");
             return;
         }
+    } else {
+        /* no local shell password; still accept if auth store has none */
+        if (!auth_verify(name, "")) { kprintf("Login incorrect\n"); return; }
     }
     current_uid = uid;
     env_set("USER", users[uid].username);

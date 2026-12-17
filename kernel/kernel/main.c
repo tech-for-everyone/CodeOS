@@ -456,6 +456,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
      * fullscreen builtins (games pong/snake, calc, ...), and without this
      * flag a graphical boot runs qt_desktop_run() straight past it. */
     static int boot_no_desktop = 0;
+    static int boot_ncvm_selftest = 0;
 
     /* ─────────────────────────────────────────────────────────────────
      *  PHASE 0: Early console — serial only, no output redirection
@@ -490,6 +491,10 @@ void kernel_main(uint32_t magic __attribute__((unused)),
             if (strstr(cl, "no-desktop")) {
                 boot_no_desktop = 1;
                 kprintf("boot: no-desktop -- Qt6 desktop suppressed, using the shell\n");
+            }
+            if (strstr(cl, "ncvmselftest")) {
+                boot_ncvm_selftest = 1;
+                kprintf("boot: ncvm selftest requested via cmdline\n");
             }
             /* nvidia.sim[=preset] — test-only synthetic display controller
              * for exercising the NVIDIA probe/accel path under QEMU, which
@@ -718,17 +723,6 @@ void kernel_main(uint32_t magic __attribute__((unused)),
 #endif
     netstat_init();
     bootsplash_set_progress(55, "Network ready");
-
-    /* Plymouth-style boot menu: let the user pick X11 vs Wayland.
-     * Runs after drivers_init() so keyboard/mouse input is live.  Timeout
-     * keeps unattended boots working (defaults to the configured backend). */
-    if (has_fb) {
-        extern int hyperde_config_backend(void);
-        extern int bootsplash_choose_backend(int default_wayland, int timeout_ms);
-        int def = hyperde_config_backend();
-        int chosen = bootsplash_choose_backend(def, 8000);
-        kprintf("boot: display backend selected: %s\n", chosen ? "wayland" : "x11");
-    }
     phase_end(&ph, 1);
 
     /* ─────────────────────────────────────────────────────────────────
@@ -807,10 +801,10 @@ void kernel_main(uint32_t magic __attribute__((unused)),
     }
 #endif
 
-    /* in-guest ncvm VM backend: boot-time smoke test. Loads and runs
-     * /bin/ncvm --selftest as a real userspace process, proving the
-     * backend binary is present in the initramfs and executes. */
-    {
+    /* in-guest ncvm VM backend: boot-time smoke test. Runs only when
+     * explicitly requested (cmdline `ncvmselftest`) so normal boots do not
+     * pay the VM-exit/ATA cost.  `/bin/ncvm` is still available on demand. */
+    if (boot_ncvm_selftest) {
         extern int ncvm_probe_run(void);
         extern int ncvm_probe_finished(void);
         ncvm_probe_run();
@@ -826,6 +820,8 @@ void kernel_main(uint32_t magic __attribute__((unused)),
                 kprintf("NCVM: selftest timed out; continuing boot\n");
             probe_handoff();
         }
+    } else {
+        kprintf("NCVM: selftest skipped (pass ncvmselftest to run)\n");
     }
 
     /* bas programs: boot-time smoke test.  Loads and runs /bin/bas-selftest,
@@ -937,6 +933,23 @@ void kernel_main(uint32_t magic __attribute__((unused)),
 
     boot_print_summary();
 
+    /* GDM-like greeter: authenticate user + pick session/desktop. */
+    {
+        extern void auth_init(void);
+        auth_init();
+    }
+    int gdm_session = 0; /* SESSION_HYPERDE_WAYLAND */
+    char gdm_user[32] = "root";
+    if (has_fb) {
+        extern void gdm_show(int timeout_ms);
+        extern int g_gdm_selected_session;
+        extern char g_gdm_username[32];
+        gdm_show(8000);
+        gdm_session = g_gdm_selected_session;
+        for (int i = 0; i < 31 && g_gdm_username[i]; i++) { gdm_user[i] = g_gdm_username[i]; gdm_user[i+1] = 0; }
+        kprintf("boot: session=%d user=%s\n", gdm_session, gdm_user);
+    }
+
     /* ─────────────────────────────────────────────────────────────────
      *  LAUNCH: Zircon userspace (zircon.init=), Qt6 liquid-glass
      *  desktop (or fallback kernel shell)
@@ -992,8 +1005,16 @@ void kernel_main(uint32_t magic __attribute__((unused)),
          * caller, and this build has no Qt static archives, so without this
          * the configured backend (x11/wayland) is never brought up.  The init
          * is idempotent, so the Qt path remains correct when it is linked. */
-        extern void hyperde_shell_init(void);
-        hyperde_shell_init();
+        /* SESSION_SNOW_DESKTOP(2) / SESSION_CONSOLE(3) skip HyperDE init;
+         * Snow Desktop is a standalone UI package (openable on demand). */
+        if (gdm_session == 0 || gdm_session == 1) {
+            extern void hyperde_shell_init(void);
+            hyperde_shell_init();
+        } else if (gdm_session == 2) {
+            kprintf("boot: Snow Desktop session selected (HyperDE skipped; run/open snow-desktop package)\n");
+        } else {
+            kprintf("boot: console session selected (HyperDE skipped)\n");
+        }
         extern int sched_create_thread(const char *name, void (*entry)(void));
         sched_create_thread("fb-ui", zircon_ui_pump);
     }
