@@ -209,6 +209,144 @@ void bootsplash_set_message(const char *msg) {
     bootsplash_set_progress(last_pct, current_msg);
 }
 
+#include "../drivers/keyboard.h"
+#include "../drivers/input.h"
+#include "../arch/x86_64/io.h"
+
+static void draw_backend_menu(int selected_wayland, int secs_left) {
+    int sw = (int)fb_getwidth();
+    int sh = (int)fb_getheight();
+    if (sw == 0 || sh == 0) return;
+    uint32_t *buf = fb_get_active_buffer();
+    int stride = fb_get_pitch();
+    pm_rect_t clip = {0, 0, sw, sh};
+
+    const char *title = "Display backend";
+    const char *hint  = "Left/Right or X/W: select   Enter: confirm";
+    char auto_line[48];
+    if (secs_left > 0) sprintf(auto_line, "Auto-boot in %ds", secs_left);
+    else sprintf(auto_line, "Auto-booting...");
+
+    int box_w = 420;
+    int box_h = 132;
+    int bx = (sw - box_w) / 2;
+    int by = sh / 2 + 70;
+
+    /* panel */
+    pm_composite_fill_rounded_rect(buf, stride, clip, bx, by, box_w, box_h, 8, C_SURFACE0);
+    pm_composite_rect(buf, stride, clip, bx, by, box_w, 1, C_SURFACE1);
+    pm_composite_rect(buf, stride, clip, bx, by + box_h - 1, box_w, 1, C_SURFACE1);
+    pm_composite_rect(buf, stride, clip, bx, by, 1, box_h, C_SURFACE1);
+    pm_composite_rect(buf, stride, clip, bx + box_w - 1, by, 1, box_h, C_SURFACE1);
+
+    int title_w = fb_text_width(title);
+    fb_drawstr_px(bx + (box_w - title_w) / 2, by + 14, title, C_TEXT, C_SURFACE0);
+
+    /* options */
+    int opt_w = 140;
+    int opt_h = 34;
+    int gap = 28;
+    int total = opt_w * 2 + gap;
+    int ox = bx + (box_w - total) / 2;
+    int oy = by + 44;
+
+    for (int i = 0; i < 2; i++) {
+        int is_wayland = (i == 1);
+        int sel = (is_wayland == selected_wayland);
+        int x = ox + i * (opt_w + gap);
+        uint32_t bg = sel ? C_MAUVE : C_SURFACE1;
+        uint32_t fg = sel ? C_BASE : C_TEXT;
+        uint32_t border = sel ? C_MAUVE : C_OVERLAY0;
+        pm_composite_fill_rounded_rect(buf, stride, clip, x, oy, opt_w, opt_h, 6, bg);
+        pm_composite_rect(buf, stride, clip, x, oy, opt_w, 1, border);
+        pm_composite_rect(buf, stride, clip, x, oy + opt_h - 1, opt_w, 1, border);
+        pm_composite_rect(buf, stride, clip, x, oy, 1, opt_h, border);
+        pm_composite_rect(buf, stride, clip, x + opt_w - 1, oy, 1, opt_h, border);
+        const char *label = is_wayland ? "Wayland" : "X11";
+        int lw = fb_text_width(label);
+        fb_drawstr_px(x + (opt_w - lw) / 2, oy + 9, label, fg, bg);
+    }
+
+    /* hint + countdown */
+    int hint_w = fb_text_width(hint);
+    fb_drawstr_px(bx + (box_w - hint_w) / 2, by + 92, hint, C_SUBTEXT0, C_SURFACE0);
+    int aw = fb_text_width(auto_line);
+    /* clear previous countdown area */
+    pm_composite_rect(buf, stride, clip, bx + 10, by + 110, box_w - 20, 16, C_SURFACE0);
+    fb_drawstr_px(bx + (box_w - aw) / 2, by + 110, auto_line, C_SUBTEXT0, C_SURFACE0);
+}
+
+int bootsplash_choose_backend(int default_wayland, int timeout_ms) {
+    if (!splash_active) return default_wayland ? 1 : 0;
+
+    int selected = default_wayland ? 1 : 0;
+    extern uint64_t timer_get_milliseconds(void);
+    uint64_t start = timer_get_milliseconds();
+    int last_secs = -1;
+
+    /* Drain stale key events so we don't consume a held key. */
+    for (int i = 0; i < 32; i++) {
+        input_poll();
+        key_event_t ev;
+        if (!keyboard_get_event(&ev)) break;
+    }
+
+    for (;;) {
+        uint64_t now = timer_get_milliseconds();
+        int elapsed = (int)(now - start);
+        int remaining_ms = timeout_ms - elapsed;
+        if (timeout_ms > 0 && remaining_ms <= 0) break;
+        int secs_left = (timeout_ms > 0) ? (remaining_ms + 999) / 1000 : 0;
+        if (secs_left != last_secs) {
+            draw_backend_menu(selected, secs_left);
+            last_secs = secs_left;
+        }
+
+        input_poll();
+        key_event_t ev;
+        while (keyboard_get_event(&ev)) {
+            if (!ev.pressed) continue;
+            int k = ev.keycode;
+            if (k == KEY_LEFT || k == KEY_RIGHT || k == '\t' ||
+                k == 'x' || k == 'X' || k == 'w' || k == 'W') {
+                if (k == 'x' || k == 'X') selected = 0;
+                else if (k == 'w' || k == 'W') selected = 1;
+                else selected = selected ? 0 : 1;
+                draw_backend_menu(selected, secs_left);
+            } else if (k == '\n' || k == '\r' || k == ' ') {
+                /* confirm */
+                goto done;
+            }
+        }
+
+        /* keep spinner/progress alive */
+        bootsplash_tick();
+        extern void timer_sleep_ms(uint64_t ms);
+        timer_sleep_ms(20);
+    }
+done:
+    /* Persist choice into config so HyperDE picks it up. */
+    extern void hyperde_config_set_backend(int wayland);
+    hyperde_config_set_backend(selected);
+    /* clear the menu area by redrawing the splash lower area */
+    {
+        int sw = (int)fb_getwidth();
+        int sh = (int)fb_getheight();
+        if (sw > 0 && sh > 0) {
+            uint32_t *buf = fb_get_active_buffer();
+            int stride = fb_get_pitch();
+            pm_rect_t clip = {0, 0, sw, sh};
+            int box_w = 420;
+            int box_h = 132;
+            int bx = (sw - box_w) / 2;
+            int by = sh / 2 + 70;
+            pm_composite_rect(buf, stride, clip, bx - 4, by - 4, box_w + 8, box_h + 8, SPLASH_COLOR_BG);
+            draw_progress_bar(last_pct);
+        }
+    }
+    return selected;
+}
+
 void bootsplash_finish(void) {
     if (!splash_active) return;
     splash_active = 0;

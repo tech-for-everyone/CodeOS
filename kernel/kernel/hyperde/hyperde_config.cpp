@@ -7,7 +7,8 @@
 
 extern "C" void kprintf(const char *fmt, ...);
 
-static uint32_t g_backend = 0; /* 0=x11,1=wayland */
+static uint32_t g_backend = 1; /* 0=x11,1=wayland (default: wayland) */
+static int g_backend_override = 0;
 static uint32_t g_workspace_count = 9;
 static uint8_t g_workspace_names[9][16];
 static uint32_t g_accent = 0x0040D9F0;
@@ -38,6 +39,12 @@ static uint32_t parse_hex(const uint8_t *s, size_t len){
 }
 
 extern "C" int hyperde_config_backend(void){ init_defaults(); return (int)g_backend; }
+extern "C" void hyperde_config_set_backend(int wayland){
+    init_defaults();
+    g_backend = wayland ? 1u : 0u;
+    g_backend_override = 1;
+    kprintf("HYPERDE CONFIG: backend override=%s\n", g_backend ? "wayland" : "x11");
+}
 extern "C" const char *hyperde_config_theme(void){ init_defaults(); return g_theme; }
 
 extern "C" void hyperde_config_load(const uint8_t *data, size_t len){
@@ -69,8 +76,10 @@ extern "C" void hyperde_config_load(const uint8_t *data, size_t len){
         if(memeq(data+i,"backend",7)){
             /* look for quoted value */
             for(size_t j=i;j<i+30 && j<len;j++) if(data[j]=='"'||data[j]=='\''){
-                if(j+8<len && memeq(data+j+1,"wayland",7)) g_backend=1;
-                else g_backend=0;
+                if (!g_backend_override) {
+                    if(j+8<len && memeq(data+j+1,"wayland",7)) g_backend=1;
+                    else g_backend=0;
+                }
                 break;
             }
         }
