@@ -312,7 +312,8 @@ extern "C" void hyperde_shell_init(void){
 }
 
 extern "C" void hyperde_shell_pump(void *wm){
-    if (!INIT_DONEv) hyperde_shell_init();
+    /* Do not auto-init: session selection (GDM) decides whether HyperDE runs. */
+    if (!INIT_DONEv) return;
     if (!ACTIVEv) return;
     CM_WMv=wm;
     if (!FB_Wv){ FB_Wv=fb_getwidth(); FB_Hv=fb_getheight(); if(!FB_Wv) return; }
