@@ -237,6 +237,16 @@ void gdm_show(int timeout_ms) {
     fb_cursor_init();
     fb_cursor_show();
     int prev_buttons = mouse_get_buttons();
+    /* initial draw */
+    {
+        const auth_user_t *u0 = (user_idx >= 0) ? auth_get_user(user_idx) : NULL;
+        int can_auto0 = (u0 && u0->pass[0] == 0);
+        int secs0 = (timeout_ms > 0 && can_auto0) ? ((timeout_ms + 999) / 1000) : 0;
+        fb_cursor_hide();
+        draw_screen(username, password, focus_pw, session, secs0, status, status_err);
+        fb_cursor_show();
+        last_secs = secs0;
+    }
 
     for (;;) {
         uint64_t now = timer_get_milliseconds();
@@ -269,6 +279,8 @@ void gdm_show(int timeout_ms) {
             if (pressed) {
                 struct gdm_layout L; layout_compute(&L);
                 status[0] = 0; status_err = 0;
+                start = timer_get_milliseconds();
+                last_secs = -1;
                 if (in_rect(mx,my,L.user_x,L.user_y,L.user_w,L.user_h)) {
                     focus_pw = 0;
                     fb_cursor_hide(); draw_screen(username,password,focus_pw,session,secs_left,status,status_err); fb_cursor_show();
@@ -295,6 +307,9 @@ void gdm_show(int timeout_ms) {
             if (!ev.pressed) continue;
             int k = ev.keycode;
             status[0] = 0; status_err = 0;
+            /* any user interaction cancels auto-login timeout */
+            start = timer_get_milliseconds();
+            last_secs = -1;
             if (k == '\t') {
                 focus_pw = !focus_pw;
                 fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
