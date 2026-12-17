@@ -1007,18 +1007,23 @@ void kernel_main(uint32_t magic __attribute__((unused)),
          * caller, and this build has no Qt static archives, so without this
          * the configured backend (x11/wayland) is never brought up.  The init
          * is idempotent, so the Qt path remains correct when it is linked. */
-        /* SESSION_SNOW_DESKTOP(2) / SESSION_CONSOLE(3) skip HyperDE init;
-         * Snow Desktop is a standalone UI package (openable on demand). */
+        /* SESSION_SNOW_DESKTOP(2) / SESSION_CONSOLE(3) skip HyperDE init. */
         if (gdm_session == 0 || gdm_session == 1) {
             extern void hyperde_shell_init(void);
             hyperde_shell_init();
+            extern int sched_create_thread(const char *name, void (*entry)(void));
+            sched_create_thread("fb-ui", zircon_ui_pump);
         } else if (gdm_session == 2) {
-            kprintf("boot: Snow Desktop session selected (HyperDE skipped; run/open snow-desktop package)\n");
+            kprintf("boot: Snow Desktop session selected\n");
+            extern void snow_desktop_run(void);
+            bootsplash_finish();
+            snow_desktop_run();
+            /* on exit, fall through to console shell */
         } else {
             kprintf("boot: console session selected (HyperDE skipped)\n");
+            extern int sched_create_thread(const char *name, void (*entry)(void));
+            sched_create_thread("fb-ui", zircon_ui_pump);
         }
-        extern int sched_create_thread(const char *name, void (*entry)(void));
-        sched_create_thread("fb-ui", zircon_ui_pump);
     }
 
     /* Fallback: kernel console shell — show the framebuffer cursor. */
