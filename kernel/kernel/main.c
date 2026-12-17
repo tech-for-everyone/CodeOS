@@ -723,6 +723,16 @@ void kernel_main(uint32_t magic __attribute__((unused)),
 #endif
     netstat_init();
     bootsplash_set_progress(55, "Network ready");
+
+    /* Plymouth-style boot menu: let the user pick X11 vs Wayland (mouse/keyboard).
+     * Runs after drivers_init() so input is live.  Timeout keeps unattended boots working. */
+    if (has_fb) {
+        extern int hyperde_config_backend(void);
+        extern int bootsplash_choose_backend(int default_wayland, int timeout_ms);
+        int def = hyperde_config_backend();
+        int chosen = bootsplash_choose_backend(def, 8000);
+        kprintf("boot: display backend selected: %s\n", chosen ? "wayland" : "x11");
+    }
     phase_end(&ph, 1);
 
     /* ─────────────────────────────────────────────────────────────────

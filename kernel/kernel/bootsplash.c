@@ -212,11 +212,18 @@ void bootsplash_set_message(const char *msg) {
 #include "../drivers/keyboard.h"
 #include "../drivers/input.h"
 #include "../arch/x86_64/io.h"
+#include "../drivers/mouse.h"
+extern void fb_cursor_hide(void);
+extern void fb_cursor_show(void);
+extern void fb_cursor_move(int x, int y);
+extern void fb_cursor_render(void);
+
 
 static void draw_backend_menu(int selected_wayland, int secs_left) {
     int sw = (int)fb_getwidth();
     int sh = (int)fb_getheight();
     if (sw == 0 || sh == 0) return;
+    fb_cursor_hide();
     uint32_t *buf = fb_get_active_buffer();
     int stride = fb_get_pitch();
     pm_rect_t clip = {0, 0, sw, sh};
@@ -274,6 +281,7 @@ static void draw_backend_menu(int selected_wayland, int secs_left) {
     /* clear previous countdown area */
     pm_composite_rect(buf, stride, clip, bx + 10, by + 110, box_w - 20, 16, C_SURFACE0);
     fb_drawstr_px(bx + (box_w - aw) / 2, by + 110, auto_line, C_SUBTEXT0, C_SURFACE0);
+    fb_cursor_show();
 }
 
 int bootsplash_choose_backend(int default_wayland, int timeout_ms) {
@@ -291,6 +299,12 @@ int bootsplash_choose_backend(int default_wayland, int timeout_ms) {
         if (!keyboard_get_event(&ev)) break;
     }
 
+    mouse_set_bounds((int)fb_getwidth() - 1, (int)fb_getheight() - 1);
+    if (mouse_get_x() == 0 && mouse_get_y() == 0)
+        mouse_set_pos((int)fb_getwidth() / 2, (int)fb_getheight() / 2);
+    fb_cursor_show();
+    int prev_buttons = mouse_get_buttons();
+
     for (;;) {
         uint64_t now = timer_get_milliseconds();
         int elapsed = (int)(now - start);
@@ -303,6 +317,38 @@ int bootsplash_choose_backend(int default_wayland, int timeout_ms) {
         }
 
         input_poll();
+
+        /* Mouse: move cursor and allow clicking the options. */
+        {
+            int mx = mouse_get_x(), my = mouse_get_y();
+            int buttons = mouse_get_buttons();
+            int pressed = (buttons & MOUSE_LEFT) && !(prev_buttons & MOUSE_LEFT);
+            prev_buttons = buttons;
+            fb_cursor_move(mx, my);
+            fb_cursor_render();
+            if (pressed) {
+                int sw = (int)fb_getwidth();
+                int sh = (int)fb_getheight();
+                int box_w = 420;
+                int bx = (sw - box_w) / 2;
+                int by = sh / 2 + 70;
+                int opt_w = 140;
+                int opt_h = 34;
+                int gap = 28;
+                int total = opt_w * 2 + gap;
+                int ox = bx + (box_w - total) / 2;
+                int oy = by + 44;
+                for (int i = 0; i < 2; i++) {
+                    int x = ox + i * (opt_w + gap);
+                    if (mx >= x && my >= oy && mx < x + opt_w && my < oy + opt_h) {
+                        selected = (i == 1) ? 1 : 0;
+                        draw_backend_menu(selected, secs_left);
+                        goto done; /* click confirms, like GDM */
+                    }
+                }
+            }
+        }
+
         key_event_t ev;
         while (keyboard_get_event(&ev)) {
             if (!ev.pressed) continue;
@@ -333,6 +379,7 @@ done:
         int sw = (int)fb_getwidth();
         int sh = (int)fb_getheight();
         if (sw > 0 && sh > 0) {
+            fb_cursor_hide();
             uint32_t *buf = fb_get_active_buffer();
             int stride = fb_get_pitch();
             pm_rect_t clip = {0, 0, sw, sh};

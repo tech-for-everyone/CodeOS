@@ -15,11 +15,18 @@
 #include "../drivers/keyboard.h"
 #include "../drivers/input.h"
 #include "kprintf.h"
+#include "../drivers/mouse.h"
+
 
 extern uint64_t timer_get_milliseconds(void);
 extern void timer_sleep_ms(uint64_t ms);
 extern void hyperde_config_set_backend(int wayland);
 extern int hyperde_config_backend(void);
+extern void fb_cursor_hide(void);
+extern void fb_cursor_show(void);
+extern void fb_cursor_move(int x, int y);
+extern void fb_cursor_render(void);
+
 
 /* exported selection (read by main) */
 int g_gdm_selected_session = 0;
@@ -80,6 +87,35 @@ static void draw_text_input(uint32_t *buf, int stride, pm_rect_t clip,
     fb_drawstr_px(x + 10, y + (h - 16) / 2, shown, C_TEXT, C_SURFACE1);
 }
 
+struct gdm_layout {
+    int cx, cy, card_w, card_h;
+    int user_x, user_y, user_w, user_h;
+    int pass_x, pass_y, pass_w, pass_h;
+    int opt_x, opt_y, opt_w, opt_h, opt_gap;
+    int login_x, login_y, login_w, login_h;
+};
+
+static void layout_compute(struct gdm_layout *L) {
+    int sw = (int)fb_getwidth();
+    int sh = (int)fb_getheight();
+    L->card_w = 520; L->card_h = 300;
+    L->cx = (sw - L->card_w) / 2;
+    L->cy = sh / 2 - 120;
+    L->user_x = L->cx + 170; L->user_y = L->cy + 110; L->user_w = 280; L->user_h = 30;
+    L->pass_x = L->cx + 170; L->pass_y = L->cy + 152; L->pass_w = 280; L->pass_h = 30;
+    L->opt_w = 100; L->opt_h = 28; L->opt_gap = 8;
+    L->opt_x = L->cx + 110; L->opt_y = L->cy + 200;
+    const char *login = "Log In";
+    int lw = fb_text_width(login);
+    L->login_w = lw + 44; L->login_h = 32;
+    L->login_x = L->cx + L->card_w - L->login_w - 36;
+    L->login_y = L->cy + L->card_h - 48;
+}
+
+static int in_rect(int mx, int my, int x, int y, int w, int h) {
+    return mx >= x && my >= y && mx < x + w && my < y + h;
+}
+
 static void draw_screen(const char *username, const char *password, int focus_pw,
                         session_kind_t session, int secs_left, const char *status, int status_err) {
     int sw = (int)fb_getwidth();
@@ -98,10 +134,11 @@ static void draw_screen(const char *username, const char *password, int focus_pw
     int suw = fb_text_width(sub);
     fb_drawstr_px((sw - suw) / 2, sh / 2 - 146, sub, C_SUBTEXT0, C_BASE);
 
-    int card_w = 520;
-    int card_h = 300;
-    int cx = (sw - card_w) / 2;
-    int cy = sh / 2 - 120;
+    struct gdm_layout L; layout_compute(&L);
+    int card_w = L.card_w;
+    int card_h = L.card_h;
+    int cx = L.cx;
+    int cy = L.cy;
     pm_composite_fill_rounded_rect(buf, stride, clip, cx, cy, card_w, card_h, 12, C_SURFACE0);
     pm_composite_rect(buf, stride, clip, cx, cy, card_w, 1, C_SURFACE1);
     pm_composite_rect(buf, stride, clip, cx, cy + card_h - 1, card_w, 1, C_SURFACE1);
@@ -148,7 +185,7 @@ static void draw_screen(const char *username, const char *password, int focus_pw
     fb_drawstr_px(bxx + (bw - lw) / 2, byy + 8, login, C_BASE, C_MAUVE);
 
     /* hint / status */
-    const char *hint = "Tab: field  Up/Down: user  Left/Right: session  Enter: log in";
+    const char *hint = "Mouse: click  Tab: field  Up/Down: user  Left/Right: session  Enter: log in";
     int hw = fb_text_width(hint);
     fb_drawstr_px((sw - hw) / 2, cy + card_h + 18, hint, C_SUBTEXT0, C_BASE);
 
@@ -194,6 +231,13 @@ void gdm_show(int timeout_ms) {
         if (!keyboard_get_event(&ev)) break;
     }
 
+    mouse_set_bounds((int)fb_getwidth() - 1, (int)fb_getheight() - 1);
+    if (mouse_get_x() == 0 && mouse_get_y() == 0)
+        mouse_set_pos((int)fb_getwidth() / 2, (int)fb_getheight() / 2);
+    fb_cursor_init();
+    fb_cursor_show();
+    int prev_buttons = mouse_get_buttons();
+
     for (;;) {
         uint64_t now = timer_get_milliseconds();
         int elapsed = (int)(now - start);
@@ -207,11 +251,45 @@ void gdm_show(int timeout_ms) {
             goto do_login;
         }
         if (secs_left != last_secs || status[0]) {
+            fb_cursor_hide();
             draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+            fb_cursor_show();
             last_secs = secs_left;
         }
 
         input_poll();
+        /* mouse: move cursor + handle clicks */
+        {
+            int mx = mouse_get_x(), my = mouse_get_y();
+            int buttons = mouse_get_buttons();
+            int pressed = (buttons & MOUSE_LEFT) && !(prev_buttons & MOUSE_LEFT);
+            prev_buttons = buttons;
+            fb_cursor_move(mx, my);
+            fb_cursor_render();
+            if (pressed) {
+                struct gdm_layout L; layout_compute(&L);
+                status[0] = 0; status_err = 0;
+                if (in_rect(mx,my,L.user_x,L.user_y,L.user_w,L.user_h)) {
+                    focus_pw = 0;
+                    fb_cursor_hide(); draw_screen(username,password,focus_pw,session,secs_left,status,status_err); fb_cursor_show();
+                } else if (in_rect(mx,my,L.pass_x,L.pass_y,L.pass_w,L.pass_h)) {
+                    focus_pw = 1;
+                    fb_cursor_hide(); draw_screen(username,password,focus_pw,session,secs_left,status,status_err); fb_cursor_show();
+                } else if (in_rect(mx,my,L.login_x,L.login_y,L.login_w,L.login_h)) {
+                    goto do_login;
+                } else {
+                    for (int i=0;i<(int)SESSION_COUNT;i++) {
+                        int ox = L.opt_x + i*(L.opt_w+L.opt_gap);
+                        if (in_rect(mx,my,ox,L.opt_y,L.opt_w,L.opt_h)) {
+                            session = (session_kind_t)i;
+                            fb_cursor_hide(); draw_screen(username,password,focus_pw,session,secs_left,status,status_err); fb_cursor_show();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         key_event_t ev;
         while (keyboard_get_event(&ev)) {
             if (!ev.pressed) continue;
@@ -219,21 +297,21 @@ void gdm_show(int timeout_ms) {
             status[0] = 0; status_err = 0;
             if (k == '\t') {
                 focus_pw = !focus_pw;
-                draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
             } else if (k == KEY_LEFT) {
                 if ((int)session > 0) session = (session_kind_t)((int)session - 1);
-                draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
             } else if (k == KEY_RIGHT) {
                 if ((int)session < (int)SESSION_COUNT - 1) session = (session_kind_t)((int)session + 1);
-                draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
             } else if (k == KEY_UP) {
                 int count = auth_user_count();
                 if (count > 0) { user_idx = (user_idx + count - 1) % count; const auth_user_t *nu = auth_get_user(user_idx); if (nu) { str_copy(username,sizeof(username),nu->name); password[0]=0; } }
-                draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
             } else if (k == KEY_DOWN) {
                 int count = auth_user_count();
                 if (count > 0) { user_idx = (user_idx + 1) % count; const auth_user_t *nu = auth_get_user(user_idx); if (nu) { str_copy(username,sizeof(username),nu->name); password[0]=0; } }
-                draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
             } else if (k == '\n' || k == '\r') {
                 goto do_login;
             } else if (k == '\b' || k == 127) {
@@ -242,7 +320,7 @@ void gdm_show(int timeout_ms) {
                 if (l > 0) t[l-1] = 0;
                 /* keep user_idx in sync when username edited */
                 if (!focus_pw) { int fi = auth_find_user(username); if (fi >= 0) { /* map to active index */ int ai=0; for(int i=0;i<auth_user_count();i++){ const auth_user_t *au=auth_get_user(i); if(au && streq(au->name, username)){ ai=i; break;} } user_idx=ai; } }
-                draw_screen(username, password, focus_pw, session, secs_left, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, secs_left, status, status_err); fb_cursor_show();
             } else if (k >= 32 && k < 127) {
                 char *t = focus_pw ? password : username;
                 size_t cap = focus_pw ? sizeof(password) : sizeof(username);
@@ -259,7 +337,7 @@ void gdm_show(int timeout_ms) {
                 password[0] = 0;
                 focus_pw = 1;
                 start = timer_get_milliseconds(); /* reset auto timer */
-                draw_screen(username, password, focus_pw, session, 0, status, status_err);
+                fb_cursor_hide(); draw_screen(username, password, focus_pw, session, 0, status, status_err); fb_cursor_show();
                 continue;
             }
             /* authenticated */
