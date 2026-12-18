@@ -2,6 +2,7 @@
  * A lightweight framebuffer desktop inspired by the Snow Desktop HTML:
  * wallpaper, top bar, centered dock, and an "About" card. Runs as a session.
  */
+extern "C" {
 #include "snow_desktop.h"
 #include "../arch/x86_64/fb.h"
 #include "../../pkgs/core/panels/src/windows.h"
@@ -20,6 +21,7 @@ extern void fb_cursor_show(void);
 extern void fb_cursor_move(int x, int y);
 extern void fb_cursor_render(void);
 extern void fb_cursor_init(void);
+}
 
 static void draw_wallpaper(uint32_t *buf, int stride, pm_rect_t clip, int w, int h) {
     /* simple vertical gradient sky */

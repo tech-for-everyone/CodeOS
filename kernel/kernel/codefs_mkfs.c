@@ -1,7 +1,8 @@
 /* codefs_mkfs.c — CodeFS (CPF) data-partition formatter for the installer.
  *
  * Produces a volume that the kernel's codefs.c mounts cleanly and pre-creates
- * the base tree (/, /etc, /home, and empty configuration files) because the
+ * the base tree (/, /etc, /home, /configs/os with fetch.conf, and empty
+ * configuration files) because the
  * runtime's public write API (codefs_write_file) can only target files that
  * already exist — resolve_path() must succeed.  The installer then writes the
  * real config contents over the stubs.
@@ -30,6 +31,24 @@
 #define CODEFS_INODES_PER_BLOCK   (CODEFS_BLOCK_SIZE / CODEFS_INODE_SIZE)
 
 static struct codefs_superblock sb;
+
+/* Default fetch config for CodeFS installs.  Mirrored in
+ * kernel/disk/configs/os/fetch.conf for the pre-baked disk image; keep both in
+ * sync with the syntax documented by pkg_save_repo_config(). */
+static const char fetch_conf_default[] =
+    "# /configs/os/fetch.conf - CodeOS fetch package manager configuration\n"
+    "#\n"
+    "# Add extra repositories here (one per line):\n"
+    "#   repo = <name> <url> [enabled|disabled]\n"
+    "#\n"
+    "last-update = 0\n"
+    "\n"
+    "# Repositories\n"
+    "repo = core file:///.pkg/core enabled\n"
+    "repo = extra file:///.pkg/extra enabled\n"
+    "repo = dev file:///.pkg/dev enabled\n"
+    "repo = aur https://aur.codeos.dev/rpc enabled\n"
+    "repo = ccp https://ccp.codeos.dev/rpc enabled\n";
 
 static uint32_t crc32_table[256];
 static int crc32_inited;
@@ -114,17 +133,21 @@ int codefs_mkfs(int part_idx) {
     memset(block_bitmap, 0, CODEFS_BLOCK_SIZE);
     memset(inode_bitmap, 0, CODEFS_BLOCK_SIZE);
 
-    /* Root dir data block = first data block; /etc block = second. */
-    uint32_t root_blk = data_area_start + 0;
-    uint32_t etc_blk  = data_area_start + 1;
-    block_bitmap[0] |= 0x03;                 /* bits 0,1 -> both data blocks */
+    /* Root dir data block = first data block; /etc second; /configs third,
+     * /configs/os fourth, and the default fetch.conf fifth. */
+    uint32_t root_blk       = data_area_start + 0;
+    uint32_t etc_blk        = data_area_start + 1;
+    uint32_t configs_blk    = data_area_start + 2;
+    uint32_t configs_os_blk = data_area_start + 3;
+    uint32_t fetch_conf_blk = data_area_start + 4;
+    block_bitmap[0] |= 0x1F;                 /* bits 0..4 -> five data blocks */
     memset(inode_bitmap, 0, CODEFS_BLOCK_SIZE);
-    for (int i = 0; i < 6; i++)
-        inode_bitmap[i / 8] |= (uint8_t)(1u << (i % 8));   /* inodes 1..6 */
-    sb.free_blocks -= 2;
-    sb.inodes_count = 6;
-    sb.inode_count = 6;
-    sb.free_inodes -= 6;
+    for (int i = 0; i < 9; i++)
+        inode_bitmap[i / 8] |= (uint8_t)(1u << (i % 8));   /* inodes 1..9 */
+    sb.free_blocks -= 5;
+    sb.inodes_count = 9;
+    sb.inode_count = 9;
+    sb.free_inodes -= 9;
 
     /* ── inodes ─────────────────────────────────────────── */
     /* Inode slots are CODEFS_INODE_SIZE (256) bytes apart in the table even
@@ -136,7 +159,7 @@ int codefs_mkfs(int part_idx) {
     root->mode = 040755;
     root->uid = 0; root->gid = 0;
     root->size = CODEFS_BLOCK_SIZE;
-    root->links = 3;
+    root->links = 4;   /* ".", etc, home, configs */
     root->extents[0].block = 0;
     root->extents[0].length = 1;
     root->extents[0].disk_start = root_blk;
@@ -165,6 +188,36 @@ int codefs_mkfs(int part_idx) {
         f->size = 0;
         f->links = 1;
     }
+
+    /* ino 7: /configs — the root for all package config directories */
+    struct codefs_inode *configs = (struct codefs_inode *)(blockbuf + 6 * CODEFS_INODE_SIZE);
+    configs->mode = 040755;
+    configs->size = CODEFS_BLOCK_SIZE;
+    configs->links = 3;   /* ".", root, os */
+    configs->extents[0].block = 0;
+    configs->extents[0].length = 1;
+    configs->extents[0].disk_start = configs_blk;
+    configs->extent_count = 1;
+
+    /* ino 8: /configs/os — OS-owned configs */
+    struct codefs_inode *configs_os = (struct codefs_inode *)(blockbuf + 7 * CODEFS_INODE_SIZE);
+    configs_os->mode = 040755;
+    configs_os->size = CODEFS_BLOCK_SIZE;
+    configs_os->links = 2;   /* ".", configs */
+    configs_os->extents[0].block = 0;
+    configs_os->extents[0].length = 1;
+    configs_os->extents[0].disk_start = configs_os_blk;
+    configs_os->extent_count = 1;
+
+    /* ino 9: /configs/os/fetch.conf — seeded so users can edit it after install */
+    struct codefs_inode *fetch_conf = (struct codefs_inode *)(blockbuf + 8 * CODEFS_INODE_SIZE);
+    fetch_conf->mode = 0100644;
+    fetch_conf->size = sizeof(fetch_conf_default) - 1;
+    fetch_conf->links = 1;
+    fetch_conf->extents[0].block = 0;
+    fetch_conf->extents[0].length = 1;
+    fetch_conf->extents[0].disk_start = fetch_conf_blk;
+    fetch_conf->extent_count = 1;
 
     if (blk_write(&p, inode_table_start, blockbuf) < 0) goto fail;
 
@@ -203,6 +256,14 @@ int codefs_mkfs(int part_idx) {
     de->name_len = 4;
     de->file_type = CODEFS_FT_DIR;
     memcpy(de->name, "home", 4);
+    off += de->rec_len;
+
+    de = (struct codefs_dirent *)(blockbuf + off);
+    de->inode = 7;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(7);
+    de->name_len = 7;
+    de->file_type = CODEFS_FT_DIR;
+    memcpy(de->name, "configs", 7);
 
     if (blk_write(&p, root_blk, blockbuf) < 0) goto fail;
 
@@ -221,6 +282,63 @@ int codefs_mkfs(int part_idx) {
         roff += de->rec_len;
     }
     if (blk_write(&p, etc_blk, blockbuf) < 0) goto fail;
+
+    /* /configs: ".", "..", "os" */
+    memset(blockbuf, 0, CODEFS_BLOCK_SIZE);
+    de = (struct codefs_dirent *)blockbuf;
+    de->inode = 7;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(1);
+    de->name_len = 1;
+    de->file_type = CODEFS_FT_DIR;
+    memcpy(de->name, ".", 1);
+    off = de->rec_len;
+
+    de = (struct codefs_dirent *)(blockbuf + off);
+    de->inode = 1;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(2);
+    de->name_len = 2;
+    de->file_type = CODEFS_FT_DIR;
+    memcpy(de->name, "..", 2);
+    off += de->rec_len;
+
+    de = (struct codefs_dirent *)(blockbuf + off);
+    de->inode = 8;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(2);
+    de->name_len = 2;
+    de->file_type = CODEFS_FT_DIR;
+    memcpy(de->name, "os", 2);
+    if (blk_write(&p, configs_blk, blockbuf) < 0) goto fail;
+
+    /* /configs/os: ".", "..", "fetch.conf" */
+    memset(blockbuf, 0, CODEFS_BLOCK_SIZE);
+    de = (struct codefs_dirent *)blockbuf;
+    de->inode = 8;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(1);
+    de->name_len = 1;
+    de->file_type = CODEFS_FT_DIR;
+    memcpy(de->name, ".", 1);
+    off = de->rec_len;
+
+    de = (struct codefs_dirent *)(blockbuf + off);
+    de->inode = 7;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(2);
+    de->name_len = 2;
+    de->file_type = CODEFS_FT_DIR;
+    memcpy(de->name, "..", 2);
+    off += de->rec_len;
+
+    de = (struct codefs_dirent *)(blockbuf + off);
+    de->inode = 9;
+    de->rec_len = (uint16_t)codefs_dir_rec_len(10);
+    de->name_len = 10;
+    de->file_type = CODEFS_FT_REG;
+    memcpy(de->name, "fetch.conf", 10);
+    if (blk_write(&p, configs_os_blk, blockbuf) < 0) goto fail;
+
+    /* The default config itself. */
+    memset(blockbuf, 0, CODEFS_BLOCK_SIZE);
+    memcpy(blockbuf, fetch_conf_default, sizeof(fetch_conf_default) - 1);
+    if (blk_write(&p, fetch_conf_blk, blockbuf) < 0) goto fail;
 
     /* ── bitmaps + superblock ───────────────────────────── */
     if (blk_write(&p, data_area_start - 2, block_bitmap) < 0) goto fail;

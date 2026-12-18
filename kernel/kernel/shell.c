@@ -1142,6 +1142,9 @@ static void cmd_fetch(int argc, char **argv) {
         kprintf("  fetch repo remove <n>   - Remove repository\n");
         kprintf("  fetch repo enable <n>   - Enable repository\n");
         kprintf("  fetch repo disable <n>  - Disable repository\n");
+        kprintf("  fetch repo reload       - Re-read " PKG_CONF_FILE "\n");
+        kprintf("  fetch repo update       - Refresh cached package metadata\n");
+        kprintf("Edit " PKG_CONF_FILE " to add repos: repo = <name> <url> enabled\n");
         kprintf("\nPackage Pinning:\n");
         kprintf("  fetch hold <pkg>        - Protect from removal\n");
         kprintf("  fetch unhold <pkg>      - Unprotect\n");
@@ -1296,7 +1299,7 @@ static void cmd_fetch(int argc, char **argv) {
     else if (strcmp(subcmd, "clean") == 0) { pkg_clean(); }
     else if (strcmp(subcmd, "stats") == 0) { pkg_stats(); }
     else if (strcmp(subcmd, "repo") == 0) {
-        if (argc < 3) { kprintf("usage: fetch repo <list|add|remove|enable|disable>\n"); return; }
+        if (argc < 3) { kprintf("usage: fetch repo <list|add|remove|enable|disable|reload|update>\n"); return; }
         const char *rs = argv[2];
         if (strcmp(rs, "list") == 0) pkg_list_repos();
         else if (strcmp(rs, "add") == 0) {
@@ -1314,6 +1317,10 @@ static void cmd_fetch(int argc, char **argv) {
         else if (strcmp(rs, "disable") == 0) {
             if (argc < 4) { kprintf("usage: fetch repo disable <name>\n"); return; }
             pkg_disable_repo(argv[3]);
+        }
+        else if (strcmp(rs, "reload") == 0) {
+            kprintf("Reloaded repositories from %s\n", PKG_CONF_FILE);
+            pkg_list_repos();
         }
         else if (strcmp(rs, "update") == 0) { pkg_repo_update(); }
         else kprintf("fetch repo: unknown \'%s\'\n", rs);

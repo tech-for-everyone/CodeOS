@@ -10,6 +10,9 @@
 #define PKG_LICENSE_MAX  32
 #define PKG_DB_FILE      "/.pkg/db"
 #define PKG_DIR          "/.pkg"
+#define PKG_CONFIG_ROOT  "/configs"
+#define PKG_CONF_DIR     "/configs/os"
+#define PKG_CONF_FILE    PKG_CONF_DIR "/fetch.conf"
 #define PKG_DEPS_MAX     12
 #define PKG_MAX_REPOS    24
 #define PKG_REPO_NAME_MAX 32
@@ -134,6 +137,7 @@ void pkg_remove_repo(const char *name);
 void pkg_list_repos(void);
 void pkg_enable_repo(const char *name);
 void pkg_disable_repo(const char *name);
+void pkg_reload_repos(void);
 int  pkg_repo_count(void);
 const char *pkg_repo_url(int idx);
 const char *pkg_repo_name(int idx);

@@ -7,7 +7,7 @@
 #include "../drivers/timer.h"
 #include "mbedtls/base64.h"
 
-#define PKG_REPOS_FILE   PKG_DIR "/repos.index"
+#define PKG_REPOS_FILE   PKG_DIR "/repos.index"          /* legacy repo config */
 #define PKG_INDEX  PKG_CACHE_DIR "/pkg.index"
 #define PKG_STONE_EXT    ".stone"
 #define PKG_FTECH_EXT    ".ftech"
@@ -284,49 +284,173 @@ static int pkg_write_pkg_index(void) {
     return entries;
 }
 
-/* Persist repo config so it survives reboot (moss: config in /.moss). */
-static void pkg_save_repo_config(void) {
-    char buf[FS_CONTENT_MAX];
-    int n = snprintf(buf, sizeof(buf), "# CodeOS CCP repo config\n# last-update: %u\n", pkg_metadata_ts);
-    for (int i = 0; i < repo_count && n < (int)sizeof(buf) - 96; i++)
-        n += snprintf(buf + n, sizeof(buf) - n, "%s %s %d\n",
-                     repositories[i].name, repositories[i].url, repositories[i].enabled);
-    fs_mkdir(PKG_DIR);
-    fs_mkfile(PKG_REPOS_FILE);
-    fs_write(PKG_REPOS_FILE, buf, n);
+static int pkg_parse_bool(const char *s, int defv) {
+    if (!s) return defv;
+    if (strcmp(s, "1") == 0 || strcmp(s, "true") == 0 || strcmp(s, "yes") == 0 ||
+        strcmp(s, "on") == 0 || strcmp(s, "enabled") == 0) return 1;
+    if (strcmp(s, "0") == 0 || strcmp(s, "false") == 0 || strcmp(s, "no") == 0 ||
+        strcmp(s, "off") == 0 || strcmp(s, "disabled") == 0) return 0;
+    return defv;
 }
 
-static void pkg_load_repo_config(void) {
+/* Apply a single "key = value" setting from fetch.conf. */
+static void pkg_apply_conf_kv(const char *key, const char *val) {
+    if (!key || !*key || !val) return;
+    if (strcmp(key, "last-update") == 0) {
+        pkg_metadata_ts = pkg_strtouint(val);
+    }
+    /* Unknown keys are ignored so other tools/configs can coexist. */
+}
+
+/*
+ * Add/replace a repo entry from config.
+ * Format (conf):  repo = name url [enabled|disabled|1|0]
+ * Format (legacy): name url 0|1
+ */
+static void pkg_conf_add_repo(const char *name, const char *url, int enabled) {
+    if (!name || !*name || !url || !*url) return;
+    for (int i = 0; i < repo_count; i++) {
+        if (strcmp(repositories[i].name, name) == 0) {
+            strncpy_safe(repositories[i].url, url, 128);
+            repositories[i].enabled = enabled ? 1 : 0;
+            return;
+        }
+    }
+    if (repo_count >= PKG_MAX_REPOS) return;
+    if (strncpy_safe(repositories[repo_count].name, name, PKG_REPO_NAME_MAX) < 0 ||
+        strncpy_safe(repositories[repo_count].url, url, 128) < 0)
+        return;
+    repositories[repo_count].enabled = enabled ? 1 : 0;
+    repositories[repo_count].mirror_count = 0;
+    repo_count++;
+}
+
+/* Parse one non-comment line from a fetch config file. */
+static void pkg_parse_conf_line(char *line) {
+    while (*line == ' ' || *line == '\t' || *line == '\r') line++;
+    if (!*line) return;
+    if (*line == '#') {
+        /* Legacy files keep the timestamp in a comment. */
+        if (strncmp(line, "# last-update:", 14) == 0)
+            pkg_metadata_ts = pkg_strtouint(line + 14);
+        return;
+    }
+
+    char *eq = strchr(line, '=');
+    if (eq) {
+        *eq = 0;
+        char *key = line;
+        char *val = eq + 1;
+        /* trim key right */
+        char *ke = key + strlen(key);
+        while (ke > key && (ke[-1] == ' ' || ke[-1] == '\t' || ke[-1] == '\r')) *--ke = 0;
+        /* trim val */
+        while (*val == ' ' || *val == '\t') val++;
+        char *ve = val + strlen(val);
+        while (ve > val && (ve[-1] == ' ' || ve[-1] == '\t' || ve[-1] == '\r')) *--ve = 0;
+
+        if (strcmp(key, "repo") == 0) {
+            /* "name url [enabled]" */
+            char *sp1 = val;
+            while (*sp1 && *sp1 != ' ' && *sp1 != '\t') sp1++;
+            if (!*sp1) return;
+            *sp1++ = 0;
+            while (*sp1 == ' ' || *sp1 == '\t') sp1++;
+            char *sp2 = sp1;
+            while (*sp2 && *sp2 != ' ' && *sp2 != '\t') sp2++;
+            int enabled = 1;
+            if (*sp2) {
+                *sp2++ = 0;
+                while (*sp2 == ' ' || *sp2 == '\t') sp2++;
+                if (*sp2) enabled = pkg_parse_bool(sp2, 1);
+            }
+            pkg_conf_add_repo(val, sp1, enabled);
+            return;
+        }
+        pkg_apply_conf_kv(key, val);
+        return;
+    }
+
+    /* Legacy line: "name url 0|1" */
+    char *sp1 = strchr(line, ' ');
+    if (!sp1) return;
+    *sp1 = 0;
+    char *sp2 = strchr(sp1 + 1, ' ');
+    if (!sp2) return;
+    *sp2 = 0;
+    pkg_conf_add_repo(line, sp1 + 1, sp2[1] == '1');
+}
+
+/* Persist repo config to /configs/os/fetch.conf (and keep a legacy copy at
+ * /.pkg/repos.index for older tools).  Writes go through fs_path_write() so
+ * they land on the mounted volume when one is available: a config the user
+ * edits must survive a reboot. */
+static void pkg_save_repo_config(void) {
     char buf[FS_CONTENT_MAX];
-    int len = fs_read(PKG_REPOS_FILE, buf, sizeof(buf) - 1);
-    if (len <= 0) return;
+    int n = 0;
+
+    /* Canonical config.  Keep this syntax documented in README.md and in the
+     * default file shipped on the image. */
+    n += snprintf(buf + n, sizeof(buf) - n,
+                  "# " PKG_CONF_FILE " - CodeOS fetch package manager configuration\n"
+                  "#\n"
+                  "# This is the OS-owned config for the 'fetch' package manager.\n"
+                  "# Add extra repositories here (one per line):\n"
+                  "#   repo = <name> <url> [enabled|disabled]\n"
+                  "#\n"
+                  "# Example:\n"
+                  "#   repo = myrepo https://example.com/codeos/packages enabled\n"
+                  "#\n"
+                  "# Other settings:\n"
+                  "#   last-update = <unix-seconds>\n"
+                  "#\n");
+    n += snprintf(buf + n, sizeof(buf) - n, "last-update = %u\n\n", pkg_metadata_ts);
+    n += snprintf(buf + n, sizeof(buf) - n, "# Repositories\n");
+    for (int i = 0; i < repo_count && n < (int)sizeof(buf) - 160; i++)
+        n += snprintf(buf + n, sizeof(buf) - n, "repo = %s %s %s\n",
+                     repositories[i].name, repositories[i].url,
+                     repositories[i].enabled ? "enabled" : "disabled");
+
+    fs_mkdir(PKG_CONFIG_ROOT);
+    fs_mkdir(PKG_CONF_DIR);
+    fs_path_write(PKG_CONF_FILE, buf, n);
+
+    /* Legacy format is "name url 0|1" with a "# last-update:" comment.  The
+     * old parser cannot read the conf syntax above, so write it its own way. */
+    n = snprintf(buf, sizeof(buf), "# CodeOS CCP repo config (legacy)\n# last-update: %u\n",
+                 pkg_metadata_ts);
+    for (int i = 0; i < repo_count && n < (int)sizeof(buf) - 160; i++)
+        n += snprintf(buf + n, sizeof(buf) - n, "%s %s %d\n",
+                     repositories[i].name, repositories[i].url,
+                     repositories[i].enabled ? 1 : 0);
+
+    fs_mkdir(PKG_DIR);
+    fs_path_write(PKG_REPOS_FILE, buf, n);
+}
+
+static int pkg_load_repo_config_from(const char *path) {
+    char buf[FS_CONTENT_MAX];
+    int len = fs_path_read(path, buf, sizeof(buf) - 1);
+    if (len <= 0) return 0;
     buf[len] = 0;
     repo_count = 0;
     pkg_metadata_ts = 0;
     char *line = buf;
     while (line && *line && repo_count < PKG_MAX_REPOS) {
-        char *nl = strchr(line, '\n');
-        if (nl) *nl = 0;
-        if (line[0] == '#') {
-            if (strncmp(line, "# last-update:", 14) == 0)
-                pkg_metadata_ts = pkg_strtouint(line + 14);
-        } else if (line[0]) {
-            char *sp1 = strchr(line, ' ');
-            if (sp1) {
-                *sp1 = 0;
-                char *sp2 = strchr(sp1 + 1, ' ');
-                if (sp2) {
-                    *sp2 = 0;
-                    strncpy_safe(repositories[repo_count].name, line, PKG_REPO_NAME_MAX);
-                    strncpy_safe(repositories[repo_count].url, sp1 + 1, 128);
-                    repositories[repo_count].enabled = (sp2[1] == '1');
-                    repositories[repo_count].mirror_count = 0;
-                    repo_count++;
-                }
-            }
-        }
-        line = nl ? nl + 1 : NULL;
+        char *next = strchr(line, '\n');
+        if (next) *next = 0;
+        pkg_parse_conf_line(line);
+        line = next ? next + 1 : NULL;
     }
+    /* A file that exists but declares no repos is still an authoritative
+     * config: do not fall back to the legacy copy in that case. */
+    return 1;
+}
+
+static void pkg_load_repo_config(void) {
+    /* Prefer /configs/os/fetch.conf; fall back to legacy /.pkg/repos.index. */
+    if (pkg_load_repo_config_from(PKG_CONF_FILE)) return;
+    pkg_load_repo_config_from(PKG_REPOS_FILE);
 }
 
 /* Load the cached pkg.index written by a previous pkg_repo_update(), so
@@ -659,6 +783,8 @@ void pkg_init(void) {
     held_count = 0;
     txn_count = 0;
     txn_head = 0;
+    fs_mkdir(PKG_CONFIG_ROOT);
+    fs_mkdir(PKG_CONF_DIR);
     fs_mkdir(PKG_DIR);
     fs_mkdir(PKG_CACHE_DIR);
     count_repo_pkgs();
@@ -667,9 +793,15 @@ void pkg_init(void) {
     pkg_load_db();
     pkg_init_groups();
     pkg_seed_payloads();
-    kprintf("pkg: CCP ready — %d packages across %d categories\n",
+    /* Ensure fetch.conf exists so users can edit it to add extra repos,
+     * but never overwrite their custom config on boot.  fs_path_exists()
+     * checks the writable layer too: a config saved to the disk must not be
+     * replaced by defaults at the next boot. */
+    if (fs_path_exists(PKG_CONF_FILE) < 0)
+        pkg_save_repo_config();
+    kprintf("pkg: CCP ready — %d packages across %d categories (config: %s)\n",
             pkg_core_count + pkg_extra_count + pkg_dev_count + pkg_aur_count + pkg_ccp_count + pkg_android_count,
-            PKG_CATEGORY_COUNT);
+            PKG_CATEGORY_COUNT, PKG_CONF_FILE);
 }
 
 /* ── Install with dependency resolution ── */
@@ -1144,6 +1276,7 @@ void pkg_held_list(void) {
 
 void pkg_repo_update(void) {
     int repos_active = 0;
+    pkg_reload_repos();
     kprintf("Fetching repo metadata (pkg.index)...\n");
     remote_count = 0;
     memset(remote_repo, 0, sizeof(remote_repo));
@@ -1559,7 +1692,7 @@ void pkg_clean(void) {
 
 /* ── Repository management ── */
 
-void pkg_init_repos(void) {
+static void pkg_init_repos(void) {
     repo_count = 0;
     strcpy(repositories[repo_count].name, "core");
     strcpy(repositories[repo_count].url, "file:///.pkg/core");
@@ -1590,20 +1723,31 @@ void pkg_init_repos(void) {
     pkg_load_repo_config();
 }
 
+/* Re-read /configs/os/fetch.conf after the user edits it by hand.  The CLI
+ * mutation commands and repo metadata refresh call this first so a manual
+ * edit is never silently overwritten by an in-memory snapshot. */
+void pkg_reload_repos(void) {
+    pkg_init_repos();
+}
+
 void pkg_list_repos(void) {
-    kprintf("Configured repositories:\n");
-    kprintf("%-15s %-30s %-10s\n", "NAME", "URL", "STATUS");
-    kprintf("========================================================\n");
+    pkg_reload_repos();
+    kprintf("Configured repositories (config: %s):\n", PKG_CONF_FILE);
+    kprintf("%-15s %-40s %-10s\n", "NAME", "URL", "STATUS");
+    kprintf("=========================================================================\n");
     for (int i = 0; i < repo_count; i++)
-        kprintf("%-15s %-30s %-10s\n", repositories[i].name, repositories[i].url,
+        kprintf("%-15s %-40s %-10s\n", repositories[i].name, repositories[i].url,
                 repositories[i].enabled ? "enabled" : "disabled");
     int total = pkg_core_count + pkg_extra_count + pkg_dev_count + pkg_aur_count +
                 pkg_ccp_count + pkg_android_count + remote_count;
     kprintf("\nTotal: %d repos, %d packages (%d remote)\n", repo_count, total, remote_count);
+    kprintf("Edit %s to add extra repos: repo = <name> <url> enabled\n", PKG_CONF_FILE);
+    kprintf("Run 'fetch repo reload' after editing the file by hand.\n");
 }
 
 void pkg_add_repo(const char *name, const char *url) {
     if (!name || !url) return;
+    pkg_reload_repos();
     if (repo_count >= PKG_MAX_REPOS) { kprintf("pkg: repo list full\n"); return; }
     for (int i = 0; i < repo_count; i++)
         if (strcmp(repositories[i].name, name) == 0) { kprintf("pkg: repo '%s' exists\n", name); return; }
@@ -1616,6 +1760,7 @@ void pkg_add_repo(const char *name, const char *url) {
 }
 
 void pkg_remove_repo(const char *name) {
+    pkg_reload_repos();
     for (int i = 0; i < repo_count; i++) {
         if (strcmp(repositories[i].name, name) == 0) {
             for (int j = i; j < repo_count - 1; j++) repositories[j] = repositories[j + 1];
@@ -1629,6 +1774,7 @@ void pkg_remove_repo(const char *name) {
 }
 
 void pkg_enable_repo(const char *name) {
+    pkg_reload_repos();
     for (int i = 0; i < repo_count; i++)
         if (strcmp(repositories[i].name, name) == 0) {
             repositories[i].enabled = 1;
@@ -1640,6 +1786,7 @@ void pkg_enable_repo(const char *name) {
 }
 
 void pkg_disable_repo(const char *name) {
+    pkg_reload_repos();
     for (int i = 0; i < repo_count; i++)
         if (strcmp(repositories[i].name, name) == 0) {
             repositories[i].enabled = 0;

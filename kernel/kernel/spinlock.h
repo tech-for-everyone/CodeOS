@@ -7,6 +7,17 @@ typedef volatile int spinlock_t;
 
 #define SPINLOCK_INIT 0
 
+/* Host-side harnesses compile this header for the machine they run on, which
+ * is not necessarily x86_64.  Keep the pause hint architecture-specific so
+ * the same header builds for the kernel and for aarch64 CI hosts. */
+#if defined(__x86_64__) || defined(__i386__)
+#define SPINLOCK_PAUSE() __asm__ volatile("pause" ::: "memory")
+#elif defined(__aarch64__)
+#define SPINLOCK_PAUSE() __asm__ volatile("yield" ::: "memory")
+#else
+#define SPINLOCK_PAUSE() __asm__ volatile("" ::: "memory")
+#endif
+
 /**
  * spin_lock - Acquire a spinlock, spinning with PAUSE until free.
  *
@@ -18,7 +29,7 @@ typedef volatile int spinlock_t;
 static inline void spin_lock(spinlock_t *lock) {
     while (__sync_lock_test_and_set(lock, 1)) {
         while (*lock)
-            __asm__ volatile("pause" ::: "memory");
+            SPINLOCK_PAUSE();
     }
 }
 
