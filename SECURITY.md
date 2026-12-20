@@ -1,5 +1,5 @@
 # Security Policy
-
+If you modify CodeOS' source code you cannot relate the OS name "CodeOS" to the specific change modifyed version can only be granted the name "CodeOS" if explicit permision has been given from tech-for-everyone at https://github.com/tech-for-everyone 
 ## Supported Versions
 1.5.1-t
 1.5-t
