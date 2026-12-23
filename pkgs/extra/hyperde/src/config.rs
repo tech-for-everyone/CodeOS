@@ -181,14 +181,17 @@ pub fn load() -> Result<HyperdeConfig, Box<dyn Error>> {
 	let path = env::var_os("HYPERDE_CONFIG")
 		.map(PathBuf::from)
 		.or_else(|| {
-			let toml_path = PathBuf::from("hyperde.toml");
-			if toml_path.exists() {
-				Some(toml_path)
-			} else if PathBuf::from("conf.lua").exists() {
-				Some(PathBuf::from("conf.lua"))
-			} else {
-				None
+			for candidate in [
+				PathBuf::from("hyperde.toml"),
+				PathBuf::from("pkgs/extra/hyperde/hyperde.toml"),
+				PathBuf::from("pkgs/extra/hyperde/userspace/conf.lua"),
+				PathBuf::from("conf.lua"),
+			] {
+				if candidate.exists() {
+					return Some(candidate);
+				}
 			}
+			None
 		})
 		.unwrap_or_else(|| PathBuf::from("hyperde.toml"));
 	if !path.exists() {
