@@ -1,13 +1,17 @@
-/* Jengine -- CodeOS's minimal script evaluator.
+/* Jengine -- CodeOS's minimal script/JS engine layer.
  *
- * Compiled into BOTH the host test harness and the kernel
- * (kernel/Makefile SRC_C += ../src/jengine.c).  The kernel toolchain is
- * -ffreestanding -nostdlib -nodefaultlibs and has no libc headers at all,
- * so this file must not include <stdlib.h>, <string.h> or <ctype.h> and
- * must not call malloc/calloc/free/strdup/strcmp/strlen/isalpha.  Every
- * helper it needs is defined locally below.  Verified with:
+ * Native mode is a tiny freestanding evaluator compiled into BOTH the host
+ * test harness and the kernel (kernel/Makefile SRC_C += ../src/jengine.c).
+ * The kernel toolchain is -ffreestanding -nostdlib -nodefaultlibs and has no
+ * libc headers at all, so this file must not include <stdlib.h>, <string.h>
+ * or <ctype.h> and must not call malloc/calloc/free/strdup/strcmp/strlen/
+ * isalpha.  Every helper it needs is defined locally below.  Verified with:
  *   cc -std=c11 -Iinclude src/jengine.c tests/jengine_test.c   (host)
  *   x86_64-elf-gcc -ffreestanding -nostdlib -Iinclude -c ...   (kernel)
+ *
+ * Blink/Chromium mode delegates script execution to a Chromium/Blink+V8 host
+ * through jengine_set_host_eval() (the same fork-style boundary used by
+ * OpenWeb's Chromium adapter).  No browser code is linked into the kernel.
  *
  * Supported grammar:
  *   expressions   1 + 2 * 3, (a - b) / c, !x, -x, a < b, a && b, a || b
@@ -582,7 +586,7 @@ void jengine_cleanup(void) {
 }
 
 void jengine_set_backend(int backend) {
-    if (backend == JENGINE_BACKEND_GECKO) g_backend = backend;
+    if (backend == JENGINE_BACKEND_BLINK) g_backend = backend;
     else g_backend = JENGINE_BACKEND_NATIVE;
 }
 
@@ -626,7 +630,7 @@ int jengine_eval_script(const char *source, char *output, int output_size) {
     jengine_value result;
     if (!output || output_size <= 0) return -1;
     output[0] = 0;
-    if (g_backend == JENGINE_BACKEND_GECKO) {
+    if (g_backend == JENGINE_BACKEND_BLINK) {
         if (!g_host_eval) return JENGINE_BACKEND_UNAVAILABLE;
         return g_host_eval(g_host_eval_data, source, output, output_size);
     }
