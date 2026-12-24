@@ -59,6 +59,7 @@ check:
 	$(MAKE) ace-check
 	$(MAKE) linker-check
 	$(MAKE) jengine-check
+	$(MAKE) blink-port-check
 	$(MAKE) ncvm-check
 	$(MAKE) vsnprintf-check
 	$(MAKE) device-check
@@ -334,6 +335,15 @@ jengine-check:
 			exit 1; \
 		fi
 	@printf "$(GREEN)Jengine checks passed (host + freestanding)$(RESET)\n"
+
+blink-port-check:
+	@printf "$(CYAN)$(BOLD)==> Checking Blink port (no-POSIX shims)...$(RESET)\n"
+	@g++ -std=c++23 -Wall -Wextra -Ipkgs/core/blink pkgs/core/blink/tests/ascii_ctype_test.cc -o /tmp/blink-ascii-ctype-test && /tmp/blink-ascii-ctype-test
+	@g++ -std=c++23 -Wall -Wextra -Ipkgs/core/blink pkgs/core/blink/tests/wtf_size_t_test.cc -o /tmp/blink-wtf-size-test && /tmp/blink-wtf-size-test
+	@g++ -std=c++23 -Wall -Wextra -Ipkgs/core/blink pkgs/core/blink/tests/ascii_fast_path_test.cc pkgs/core/blink/third_party/blink/renderer/platform/wtf/text/ascii_fast_path.cc -o /tmp/blink-ascii-fast-path-test && /tmp/blink-ascii-fast-path-test
+	@g++ -std=c++23 -Wall -Wextra -Ipkgs/core/blink pkgs/core/blink/tests/allocator_shim_test.cc -o /tmp/blink-alloc-test && /tmp/blink-alloc-test
+	@clang++ -std=c++23 -ffreestanding -fno-exceptions -fno-rtti -Wall -Wextra -Ipkgs/core/blink -c pkgs/core/blink/third_party/blink/renderer/platform/wtf/text/ascii_fast_path.cc -o /tmp/blink-ascii-fast-path.o
+	@printf "$(GREEN)Blink port checks passed$(RESET)\n"
 
 # OpenWeb: URL joining in the tty browser, the live Rust renderer's table /
 # entity / wrap behaviour, the canonical adblock matcher behind native fetch
