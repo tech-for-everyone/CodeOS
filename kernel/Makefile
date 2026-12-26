@@ -256,7 +256,7 @@ SRC_C   += $(QT_BACKEND_DIR)/fetch.c
 SRC_C   += kernel/x11_server.c kernel/x11_stubs.c
     SRC_CXX = kernel/cxx_support.cpp kernel/stdcxx_support.cpp kernel/xserver.cpp arch/fb.cpp \
               arch/cursor_theme.cpp \
-              kernel/desktop.cpp kernel/qt_desktop.cpp \
+              kernel/desktop.cpp kernel/qt_desktop.cpp kernel/snow_desktop.cpp \
               $(QT_BACKEND_DIR)/pixelman.cpp $(HYPERDE_CXX) $(PKG_SRC_CXX)
     SRC_ASM = $(shell find arch -maxdepth 1 -name "*.S")
     TARGET = codeos-1-kernel.bin
@@ -409,6 +409,7 @@ HYPERDE_CXX = $(HYPERDE_DIR)/hyperde_shell.cpp \
               $(HYPERDE_DIR)/hyperde_keybind.cpp \
               $(HYPERDE_DIR)/hyperde_launcher.cpp \
               $(HYPERDE_DIR)/hyperde_notify.cpp \
+              $(HYPERDE_DIR)/hyperde_native.cpp \
               $(HYPERDE_DIR)/hyperde_wayland.cpp
 
 # ── CDP Bridge for Chromium (runs in debian-minimal container) ──

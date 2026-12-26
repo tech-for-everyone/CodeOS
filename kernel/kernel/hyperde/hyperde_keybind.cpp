@@ -26,6 +26,8 @@ extern "C" uint32_t hyperde_scancode_to_key_pub(uint32_t sc){
 struct Bind { uint32_t sc,key,mods; int action; };
 static const Bind BINDINGS[] = {
     {0x1C,'\r',MOD_PRIMARY,3},{0x20,'d',MOD_PRIMARY,4},{0x10,'q',MOD_PRIMARY,5},
+    {0x14,'t',MOD_PRIMARY,3},{0x1F,'s',MOD_PRIMARY,4},{0x39,' ',MOD_PRIMARY,4},
+    {0x0F,0,MOD_PRIMARY,7},{0x0F,0,MOD_PRIMARY|MOD_SHIFT,8},
     {0x21,'f',MOD_PRIMARY,6},{0x24,'j',MOD_PRIMARY,7},{0x25,'k',MOD_PRIMARY,8},
     {0x23,'h',MOD_PRIMARY,27},{0x26,'l',MOD_PRIMARY,28},
     {0x02,'1',MOD_PRIMARY,9},{0x03,'2',MOD_PRIMARY,10},{0x04,'3',MOD_PRIMARY,11},
@@ -36,17 +38,26 @@ static const Bind BINDINGS[] = {
     {0x08,'7',MOD_PRIMARY|MOD_SHIFT,24},{0x09,'8',MOD_PRIMARY|MOD_SHIFT,25},{0x0A,'9',MOD_PRIMARY|MOD_SHIFT,26},
     {0x57,0,MOD_PRIMARY,31},
 };
-extern "C" int hyperde_keypress(uint32_t scancode, uint32_t){
-    uint32_t mb = scancode_to_mod(scancode);
-    if(mb){ mod_held |= mb; return 0; }
+
+/* Modifier-aware entry point for the native desktop.  The keyboard driver
+ * reports shift/ctrl/alt/super on each key press, so the caller can pass the
+ * exact state and no release tracking is needed (the driver's event ring only
+ * carries presses).  Legacy callers use hyperde_keypress() below, which keeps
+ * the old held-modifier behaviour. */
+extern "C" int hyperde_keypress_mods(uint32_t scancode, uint32_t mods){
     uint32_t key = hyperde_scancode_to_key_pub(scancode);
     for(const auto &b: BINDINGS){
-        if((b.sc==scancode || (b.key && b.key==key)) && b.mods==mod_held){
-            kprintf("HYPERDE KEYBIND: matched action %d (mods=0x%x key=0x%x)\n", b.action, mod_held, key);
+        if((b.sc==scancode || (b.key && b.key==key)) && b.mods==mods){
+            kprintf("HYPERDE KEYBIND: matched action %d (mods=0x%x key=0x%x)\n", b.action, mods, key);
             return b.action;
         }
     }
     return 0;
+}
+extern "C" int hyperde_keypress(uint32_t scancode, uint32_t){
+    uint32_t mb = scancode_to_mod(scancode);
+    if(mb){ mod_held |= mb; return 0; }
+    return hyperde_keypress_mods(scancode, mod_held);
 }
 extern "C" void hyperde_keyrelease(uint32_t scancode){
     uint32_t mb=scancode_to_mod(scancode); if(mb) mod_held &= ~mb;

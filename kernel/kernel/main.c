@@ -389,6 +389,10 @@ void kernel_panic(const char *fmt, ...) {
 /* ═══════════════════════════════════════════════════════════════════════
  *                      MAIN ENTRY POINT
  * ═══════════════════════════════════════════════════════════════════════ */
+/* Set when a real HyperDE session (not the no-desktop fallback) took over
+ * the framebuffer; the UI pump then drives the native C++ desktop. */
+static int g_native_hyperde = 0;
+
 static void zircon_ui_pump(void) {
     /* Initialize and show mouse cursor */
     extern void fb_cursor_init(void);
@@ -409,10 +413,17 @@ static void zircon_ui_pump(void) {
         int my = mouse_get_y();
         fb_cursor_move(mx, my);
 
-        /* Draw the fallback desktop chrome and claim desktop shortcuts.
-         * fb_desktop_tick() hides/restores the cursor around its redraw so
-         * moving the pointer does not leave ghost copies behind. */
-        fb_desktop_tick();
+        /* Draw the native HyperDE desktop when a HyperDE session selected
+         * it; otherwise keep the legacy fallback chrome (required by the
+         * no-desktop boot entry and its pixel checks). */
+        if (g_native_hyperde) {
+            extern int hyperde_native_active(void);
+            extern void hyperde_native_pump(void);
+            if (hyperde_native_active()) hyperde_native_pump();
+            else fb_desktop_tick();
+        } else {
+            fb_desktop_tick();
+        }
 
         /* Route mouse events to compositor */
         extern int mouse_get_buttons(void);
@@ -1011,6 +1022,13 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         if (gdm_session == 0 || gdm_session == 1) {
             extern void hyperde_shell_init(void);
             hyperde_shell_init();
+            if (!boot_no_desktop) {
+                /* Native HyperDE desktop: backdrop, bar, window chrome,
+                 * launcher, notifications, quick settings and terminal. */
+                extern void hyperde_native_init(void);
+                hyperde_native_init();
+                g_native_hyperde = 1;
+            }
             extern int sched_create_thread(const char *name, void (*entry)(void));
             sched_create_thread("fb-ui", zircon_ui_pump);
         } else if (gdm_session == 2) {
@@ -1029,6 +1047,12 @@ void kernel_main(uint32_t magic __attribute__((unused)),
     /* Fallback: kernel console shell — show the framebuffer cursor. */
     if (has_fb)
         fb_cursor_show();
+    if (g_native_hyperde) {
+        /* The native HyperDE desktop owns the keyboard while it is running;
+         * the console stays available on the serial line only. */
+        extern void shell_set_gui_input(int on);
+        shell_set_gui_input(1);
+    }
     shell_init();
     shell_run();
 

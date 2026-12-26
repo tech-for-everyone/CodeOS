@@ -12,7 +12,7 @@ Rigth now you have rebooted onto your desktop (if you have one ) next we need to
 These commands are crucial to the process 
 ## Running the VM
 To run the vm you need to download the kernel so go to your browser and search for
-# https://github.com/tech-for-everyone/CodeOS-Kernel/releases/tag/Releases
-and download the codeos-1.2-kernel.bin and Makefile
+# https://github.com/tech-for-everyone/CodeOS/releases/tag/Releases
+and download the latest .iso and 
 once that is done go to the dir you downloaded it to and run 
 ### make run

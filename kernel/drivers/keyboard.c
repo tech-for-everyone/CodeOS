@@ -107,7 +107,11 @@ static int process_scancode(uint8_t sc) {
             return 0;
         }
         if (ext & 0x80) return 0;
-        if (key >= 0x47 && key <= 0x53) return ext_nav[key - 0x47];
+        if (key >= 0x47 && key <= 0x53) {
+            int kn = ext_nav[key - 0x47];
+            if (kn) key_buf_push(sc, kn, 1);
+            return kn;
+        }
         if (key == 0x57 || key == 0x58) {
             int kf = (key == 0x57) ? KEY_F11 : KEY_F12;
             key_buf_push(sc, kf, 1);

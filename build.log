@@ -1,0 +1,212 @@
+make: Entering directory '/home/codeosuser/CodeOS/kernel'
+clang  -ffreestanding -mcmodel=large -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -nostdlib -nostartfiles -nodefaultlibs -fno-stack-protector -fno-PIC -Wall -Wextra -O3 -g -MMD -MP -ffunction-sections -fdata-sections -fomit-frame-pointer -fno-semantic-interposition -fno-math-errno -nostdinc -I/usr/lib/clang/23/include -I. -I./kernel -I./kernel/security -I./drivers -I../include -Iarch/x86_64 -I../qt6/panels -DLV_CONF_INCLUDE_SIMPLE -I./lvgl -isystem ./lvgl/shim -I../qt6/panels/../pkgs/core/panels/src -I../pkgs/core/codec/src/ -I../pkgs/core/graphics/src/ -I../pkgs/core/mbedtls/src/ -I../pkgs/core/openssl/src/ -I../pkgs/core/mbedtls/src/psa -I../pkgs/core/mbedtls/src/mbedtls -I../pkgs/core/openssl/src/openssl -I../pkgs/core/panels/src -I../qt6/panels  -DHTTPS_USE_OPENSSL=1 -std=gnu23 -c kernel/gdm.c -o kernel/gdm.o
+clang: warning: argument unused during compilation: '-nostartfiles' [-Wunused-command-line-argument]
+make -C userspace init
+make -C userspace shell
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'init' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace csh
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'shell' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace zircon-notify
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'csh' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace zircon-clock
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'zircon-notify' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace zircon-info
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'zircon-clock' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace apk-parser
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'zircon-info' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-container
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'apk-parser' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-apps
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-container' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace code-music
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-apps' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace audio-demo
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'code-music' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace linux-runner
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'audio-demo' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace crosvm-launcher
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'linux-runner' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace ncvm
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'crosvm-launcher' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace ld-codeos
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'ncvm' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace terminal
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'ld-codeos' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace syscall_test
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'terminal' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace openweb
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'syscall_test' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace wineserver
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'openweb' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace wine-runner
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'wineserver' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace linux-probe
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'wine-runner' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace run-as
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'linux-probe' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace dnslookup
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'run-as' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace leveltest
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'dnslookup' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace netbeam
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'leveltest' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-launcher
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'netbeam' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-clock
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-launcher' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-calculator
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-clock' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-settings
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-calculator' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-dialer
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-settings' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-music
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-dialer' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-browser
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-music' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-camera
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-browser' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-calendar
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-camera' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace android-keyboard
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-calendar' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace chromium-launcher
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'android-keyboard' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace offline-ide
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'chromium-launcher' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make -C userspace ace-layout
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'offline-ide' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: Entering directory '/home/codeosuser/CodeOS/kernel/userspace'
+make[1]: 'ace-layout' is up to date.
+make[1]: Leaving directory '/home/codeosuser/CodeOS/kernel/userspace'
+x86_64-elf-ld -nostdlib -z max-page-size=0x1000 -z noexecstack -no-pie --gc-sections -T linker.ld -o codeos-1-kernel-stage1.bin --start-group kernel/fb_desktop.o kernel/auth.o kernel/string.o kernel/android_container.o kernel/epoll.o kernel/icmp.o kernel/editor.o kernel/sched.o kernel/zdm.o kernel/waydroid.o kernel/adb.o kernel/xora.o kernel/compat_probe.o kernel/slab.o kernel/csl.o kernel/ai.o kernel/limine.o kernel/display_bridge.o kernel/ext2.o kernel/vm_manager.o kernel/syscall.o kernel/tcp.o kernel/ncvm_probe.o kernel/rootfs.o kernel/fs.o kernel/vfs.o kernel/audit.o kernel/pkg.o kernel/security_advanced.o kernel/android_display.o kernel/umode.o kernel/container.o kernel/netstat.o kernel/ad_block.o kernel/android_rc.o kernel/ip.o kernel/systemm.o kernel/net.o kernel/bootsplash.o kernel/installer_qt.o kernel/codefs.o kernel/block.o kernel/namespace.o kernel/android.o kernel/pe_loader.o kernel/idt.o kernel/codefs_mkfs.o kernel/netdev.o kernel/jbd2.o kernel/pmm.o kernel/https_certs.o kernel/gdm.o kernel/wine_stubs.o kernel/ws.o kernel/device.o kernel/ipc.o kernel/ethernet.o kernel/rng.o kernel/shell.o kernel/exfat_mkfs.o kernel/mm.o kernel/main.o kernel/arp.o kernel/inotify.o kernel/security.o kernel/bas_probe.o kernel/user_wm.o kernel/url.o kernel/zircon.o kernel/part.o kernel/socket.o kernel/gdt.o kernel/audio_mixer.o kernel/elf.o kernel/process.o kernel/penrose_bridge.o kernel/kprintf.o kernel/signal.o kernel/svg.o kernel/capability.o kernel/ace_probe.o kernel/zircapp_probe.o kernel/clamav.o kernel/android_prop.o kernel/vmm.o kernel/udp.o kernel/apphost.o kernel/script.o drivers/usb.o drivers/zircon_ipc.o drivers/nvidia_firmware.o drivers/keyboard.o drivers/usb_printer.o drivers/nvidia_encode.o drivers/nvidia_decode.o drivers/rtl8139.o drivers/edid.o drivers/kb_layout.o drivers/ps2.o drivers/usb_hub.o drivers/usb_wacom.o drivers/wifi.o drivers/mouse_g305.o drivers/usb_dfu.o drivers/usb_gamepad.o drivers/rtl8169.o drivers/nic.o drivers/usb_ehci.o drivers/hdmi.o drivers/usb_acm.o drivers/nvidia_accel.o drivers/e1000.o drivers/drivers.o drivers/usb_bt.o drivers/ata.o drivers/nvidia.o drivers/kbd_aula_f87.o drivers/gesture.o drivers/virtio_net.o drivers/ac97.o drivers/usb_uhci.o drivers/usb_rndis.o drivers/nvidia_sim.o drivers/usb_xhci.o drivers/cdc_eth.o drivers/usb_audio.o drivers/mouse.o drivers/nvme.o drivers/timer.o drivers/hid_parser.o drivers/nvidia_ids.o drivers/input.o drivers/usb_msc.o drivers/speaker.o drivers/usb_mtp.o drivers/audio.o drivers/usb_uvc.o lvgl/src/widgets/lv_switch.o lvgl/src/widgets/lv_checkbox.o lvgl/src/widgets/lv_objx_templ.o lvgl/src/widgets/lv_table.o lvgl/src/widgets/lv_slider.o lvgl/src/widgets/lv_label.o lvgl/src/widgets/lv_bar.o lvgl/src/widgets/lv_textarea.o lvgl/src/widgets/lv_line.o lvgl/src/widgets/lv_dropdown.o lvgl/src/widgets/lv_canvas.o lvgl/src/widgets/lv_img.o lvgl/src/widgets/lv_arc.o lvgl/src/widgets/lv_btnmatrix.o lvgl/src/widgets/lv_roller.o lvgl/src/widgets/lv_btn.o lvgl/src/core/lv_theme.o lvgl/src/core/lv_obj.o lvgl/src/core/lv_obj_pos.o lvgl/src/core/lv_obj_scroll.o lvgl/src/core/lv_refr.o lvgl/src/core/lv_obj_tree.o lvgl/src/core/lv_obj_class.o lvgl/src/core/lv_event.o lvgl/src/core/lv_disp.o lvgl/src/core/lv_obj_style.o lvgl/src/core/lv_indev.o lvgl/src/core/lv_obj_style_gen.o lvgl/src/core/lv_group.o lvgl/src/core/lv_indev_scroll.o lvgl/src/core/lv_obj_draw.o lvgl/src/font/lv_font_montserrat_14.o lvgl/src/font/lv_font_montserrat_22.o lvgl/src/font/lv_font_montserrat_36.o lvgl/src/font/lv_font_montserrat_46.o lvgl/src/font/lv_font_montserrat_12.o lvgl/src/font/lv_font_montserrat_42.o lvgl/src/font/lv_font_montserrat_30.o lvgl/src/font/lv_font_unscii_16.o lvgl/src/font/lv_font_montserrat_16.o lvgl/src/font/lv_font.o lvgl/src/font/lv_font_montserrat_20.o lvgl/src/font/lv_font_fmt_txt.o lvgl/src/font/lv_font_simsun_16_cjk.o lvgl/src/font/lv_font_unscii_8.o lvgl/src/font/lv_font_montserrat_28.o lvgl/src/font/lv_font_montserrat_26.o lvgl/src/font/lv_font_montserrat_34.o lvgl/src/font/lv_font_loader.o lvgl/src/font/lv_font_montserrat_18.o lvgl/src/font/lv_font_montserrat_40.o lvgl/src/font/lv_font_montserrat_32.o lvgl/src/font/lv_font_montserrat_12_subpx.o lvgl/src/font/lv_font_montserrat_24.o lvgl/src/font/lv_font_montserrat_48.o lvgl/src/font/lv_font_montserrat_8.o lvgl/src/font/lv_font_dejavu_16_persian_hebrew.o lvgl/src/font/lv_font_montserrat_28_compressed.o lvgl/src/font/lv_font_montserrat_44.o lvgl/src/font/lv_font_montserrat_38.o lvgl/src/font/lv_font_montserrat_10.o lvgl/src/hal/lv_hal_tick.o lvgl/src/hal/lv_hal_indev.o lvgl/src/hal/lv_hal_disp.o lvgl/src/extra/widgets/msgbox/lv_msgbox.o lvgl/src/extra/widgets/calendar/lv_calendar_header_dropdown.o lvgl/src/extra/widgets/calendar/lv_calendar.o lvgl/src/extra/widgets/calendar/lv_calendar_header_arrow.o lvgl/src/extra/widgets/list/lv_list.o lvgl/src/extra/widgets/menu/lv_menu.o lvgl/src/extra/widgets/meter/lv_meter.o lvgl/src/extra/widgets/chart/lv_chart.o lvgl/src/extra/widgets/tileview/lv_tileview.o lvgl/src/extra/widgets/imgbtn/lv_imgbtn.o lvgl/src/extra/widgets/led/lv_led.o lvgl/src/extra/widgets/keyboard/lv_keyboard.o lvgl/src/extra/widgets/win/lv_win.o lvgl/src/extra/widgets/span/lv_span.o lvgl/src/extra/widgets/spinbox/lv_spinbox.o lvgl/src/extra/widgets/animimg/lv_animimg.o lvgl/src/extra/widgets/spinner/lv_spinner.o lvgl/src/extra/widgets/colorwheel/lv_colorwheel.o lvgl/src/extra/widgets/tabview/lv_tabview.o lvgl/src/extra/lv_extra.o lvgl/src/extra/layouts/grid/lv_grid.o lvgl/src/extra/layouts/flex/lv_flex.o lvgl/src/extra/themes/mono/lv_theme_mono.o lvgl/src/extra/themes/basic/lv_theme_basic.o lvgl/src/extra/themes/default/lv_theme_default.o lvgl/src/draw/lv_draw.o lvgl/src/draw/lv_draw_arc.o lvgl/src/draw/lv_img_decoder.o lvgl/src/draw/lv_draw_line.o lvgl/src/draw/lv_draw_label.o lvgl/src/draw/lv_draw_layer.o lvgl/src/draw/lv_draw_triangle.o lvgl/src/draw/lv_draw_transform.o lvgl/src/draw/lv_draw_mask.o lvgl/src/draw/sw/lv_draw_sw_blend.o lvgl/src/draw/sw/lv_draw_sw_img.o lvgl/src/draw/sw/lv_draw_sw_polygon.o lvgl/src/draw/sw/lv_draw_sw_gradient.o lvgl/src/draw/sw/lv_draw_sw_transform.o lvgl/src/draw/sw/lv_draw_sw_rect.o lvgl/src/draw/sw/lv_draw_sw_dither.o lvgl/src/draw/sw/lv_draw_sw.o lvgl/src/draw/sw/lv_draw_sw_layer.o lvgl/src/draw/sw/lv_draw_sw_arc.o lvgl/src/draw/sw/lv_draw_sw_line.o lvgl/src/draw/sw/lv_draw_sw_letter.o lvgl/src/draw/lv_img_cache.o lvgl/src/draw/lv_draw_rect.o lvgl/src/draw/lv_draw_img.o lvgl/src/draw/lv_img_buf.o lvgl/src/misc/lv_printf.o lvgl/src/misc/lv_log.o lvgl/src/misc/lv_math.o lvgl/src/misc/lv_bidi.o lvgl/src/misc/lv_style_gen.o lvgl/src/misc/lv_utils.o lvgl/src/misc/lv_lru.o lvgl/src/misc/lv_color.o lvgl/src/misc/lv_anim.o lvgl/src/misc/lv_templ.o lvgl/src/misc/lv_txt.o lvgl/src/misc/lv_txt_ap.o lvgl/src/misc/lv_async.o lvgl/src/misc/lv_anim_timeline.o lvgl/src/misc/lv_timer.o lvgl/src/misc/lv_fs.o lvgl/src/misc/lv_style.o lvgl/src/misc/lv_gc.o lvgl/src/misc/lv_area.o lvgl/src/misc/lv_mem.o lvgl/src/misc/lv_tlsf.o lvgl/src/misc/lv_ll.o arch/pci.o arch/serial.o arch/rtc.o arch/apic.o arch/x86_64/cpu.o lvgl_wm.o lvgl_port.o ../pkgs/core/codec/src/codec_wav.o ../pkgs/core/codec/src/codec_png.o ../pkgs/core/codec/src/codec_registry.o ../pkgs/core/codec/src/codec_inflate.o ../pkgs/core/codec/src/codec_bmp.o ../pkgs/core/codec/src/codec_shell.o ../pkgs/core/graphics/src/virtio_gpu.o ../pkgs/core/graphics/src/gpu.o ../pkgs/core/graphics/src/gpu_accel.o ../pkgs/core/mbedtls/src/ssl_tls12_server.o ../pkgs/core/mbedtls/src/lms.o ../pkgs/core/mbedtls/src/ecp_curves.o ../pkgs/core/mbedtls/src/nist_kw.o ../pkgs/core/mbedtls/src/aes.o ../pkgs/core/mbedtls/src/psa_crypto_rsa.o ../pkgs/core/mbedtls/src/psa_crypto_slot_management.o ../pkgs/core/mbedtls/src/sha3.o ../pkgs/core/mbedtls/src/base64.o ../pkgs/core/mbedtls/src/hmac_drbg.o ../pkgs/core/mbedtls/src/memory_buffer_alloc.o ../pkgs/core/mbedtls/src/ssl_tls12_client.o ../pkgs/core/mbedtls/src/pkcs5.o ../pkgs/core/mbedtls/src/des.o ../pkgs/core/mbedtls/src/x509write.o ../pkgs/core/mbedtls/src/psa_crypto_mac.o ../pkgs/core/mbedtls/src/oid.o ../pkgs/core/mbedtls/src/hkdf.o ../pkgs/core/mbedtls/src/psa_crypto_driver_wrappers_no_static.o ../pkgs/core/mbedtls/src/asn1write.o ../pkgs/core/mbedtls/src/sha1.o ../pkgs/core/mbedtls/src/ecdsa.o ../pkgs/core/mbedtls/src/mps_reader.o ../pkgs/core/mbedtls/src/ecp.o ../pkgs/core/mbedtls/src/poly1305.o ../pkgs/core/mbedtls/src/camellia.o ../pkgs/core/mbedtls/src/ssl_client.o ../pkgs/core/mbedtls/src/pkwrite.o ../pkgs/core/mbedtls/src/psa_crypto_ffdh.o ../pkgs/core/mbedtls/src/cipher.o ../pkgs/core/mbedtls/src/x509write_csr.o ../pkgs/core/mbedtls/src/cmac.o ../pkgs/core/mbedtls/src/ssl_tls13_keys.o ../pkgs/core/mbedtls/src/ecjpake.o ../pkgs/core/mbedtls/src/ecp_curves_new.o ../pkgs/core/mbedtls/src/ssl_tls13_client.o ../pkgs/core/mbedtls/src/net_sockets.o ../pkgs/core/mbedtls/src/platform.o ../pkgs/core/mbedtls/src/psa_crypto_client.o ../pkgs/core/mbedtls/src/timing.o ../pkgs/core/mbedtls/src/bignum_mod_raw.o ../pkgs/core/mbedtls/src/x509_create.o ../pkgs/core/mbedtls/src/mbedtls_codeos_platform.o ../pkgs/core/mbedtls/src/psa_crypto.o ../pkgs/core/mbedtls/src/pkcs12.o ../pkgs/core/mbedtls/src/lmots.o ../pkgs/core/mbedtls/src/psa_util.o ../pkgs/core/mbedtls/src/md.o ../pkgs/core/mbedtls/src/pkparse.o ../pkgs/core/mbedtls/src/psa_crypto_se.o ../pkgs/core/mbedtls/src/pk_wrap.o ../pkgs/core/mbedtls/src/sha512.o ../pkgs/core/mbedtls/src/ssl_cookie.o ../pkgs/core/mbedtls/src/x509_crt.o ../pkgs/core/mbedtls/src/ssl_ciphersuites.o ../pkgs/core/mbedtls/src/entropy_poll.o ../pkgs/core/mbedtls/src/psa_its_file.o ../pkgs/core/mbedtls/src/entropy.o ../pkgs/core/mbedtls/src/platform_util.o ../pkgs/core/mbedtls/src/bignum.o ../pkgs/core/mbedtls/src/bignum_mod.o ../pkgs/core/mbedtls/src/x509_crl.o ../pkgs/core/mbedtls/src/bignum_core.o ../pkgs/core/mbedtls/src/x509write_crt.o ../pkgs/core/mbedtls/src/psa_crypto_ecp.o ../pkgs/core/mbedtls/src/pkcs7.o ../pkgs/core/mbedtls/src/ecdh.o ../pkgs/core/mbedtls/src/gcm.o ../pkgs/core/mbedtls/src/sha256.o ../pkgs/core/mbedtls/src/version.o ../pkgs/core/mbedtls/src/constant_time.o ../pkgs/core/mbedtls/src/pk.o ../pkgs/core/mbedtls/src/ccm.o ../pkgs/core/mbedtls/src/x509_csr.o ../pkgs/core/mbedtls/src/asn1parse.o ../pkgs/core/mbedtls/src/psa_crypto_storage.o ../pkgs/core/mbedtls/src/version_features.o ../pkgs/core/mbedtls/src/debug.o ../pkgs/core/mbedtls/src/ctr_drbg.o ../pkgs/core/mbedtls/src/ssl_debug_helpers_generated.o ../pkgs/core/mbedtls/src/aesce.o ../pkgs/core/mbedtls/src/chacha20.o ../pkgs/core/mbedtls/src/rsa.o ../pkgs/core/mbedtls/src/cipher_wrap.o ../pkgs/core/mbedtls/src/psa_crypto_aead.o ../pkgs/core/mbedtls/src/psa_crypto_pake.o ../pkgs/core/mbedtls/src/rsa_alt_helpers.o ../pkgs/core/mbedtls/src/md5.o ../pkgs/core/mbedtls/src/psa_crypto_cipher.o ../pkgs/core/mbedtls/src/error.o ../pkgs/core/mbedtls/src/ssl_tls13_server.o ../pkgs/core/mbedtls/src/ssl_tls.o ../pkgs/core/mbedtls/src/ripemd160.o ../pkgs/core/mbedtls/src/mps_trace.o ../pkgs/core/mbedtls/src/ssl_ticket.o ../pkgs/core/mbedtls/src/x509.o ../pkgs/core/mbedtls/src/aesni.o ../pkgs/core/mbedtls/src/aria.o ../pkgs/core/mbedtls/src/threading.o ../pkgs/core/mbedtls/src/ssl_cache.o ../pkgs/core/mbedtls/src/ssl_msg.o ../pkgs/core/mbedtls/src/pem.o ../pkgs/core/mbedtls/src/dhm.o ../pkgs/core/mbedtls/src/padlock.o ../pkgs/core/mbedtls/src/ssl_tls13_generic.o ../pkgs/core/mbedtls/src/chachapoly.o ../pkgs/core/mbedtls/src/psa_crypto_hash.o ../pkgs/core/openssl/src/ossl_shim.o ../pkgs/core/openssl/src/ossl_https.o ../pkgs/core/panels/src/updater.o ../pkgs/core/panels/src/lgame.o ../pkgs/core/panels/src/lgame_pong.o ../pkgs/core/panels/src/lgame_snake.o ../pkgs/core/panels/src/lgame_rooms.o ../pkgs/core/panels/src/fetch.o kernel/x11_server.o kernel/x11_stubs.o ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o kernel/cxx_support.o kernel/stdcxx_support.o kernel/xserver.o arch/fb.o arch/cursor_theme.o kernel/desktop.o kernel/qt_desktop.o ../pkgs/core/panels/src/pixelman.o kernel/hyperde/hyperde_shell.o kernel/hyperde/hyperde_config.o kernel/hyperde/hyperde_theme.o kernel/hyperde/hyperde_keybind.o kernel/hyperde/hyperde_launcher.o kernel/hyperde/hyperde_notify.o kernel/hyperde/hyperde_wayland.o arch/syscall_entry.o arch/vectors.o arch/umode_entry.o arch/boot.o kernel/initramfs_files.o kernel/rust_ow/target/x86_64-unknown-none/release/libow_http.a kernel/rust_penrose/target/x86_64-unknown-none/release/libwindowland.a ../pkgs/core/openssl/lib/libcrypto.a ../pkgs/core/openssl/lib/libssl.a --end-group
+/usr/bin/x86_64-elf-ld: warning: codeos-1-kernel-stage1.bin has a LOAD segment with RWX permissions
+Stage 1: codeos-1-kernel-stage1.bin
+python3 scripts/gen_embed.py codeos-1-kernel-stage1.bin kernel/embed_kernel.S
+clang -g -c -o kernel/embed_kernel.o kernel/embed_kernel.S
+x86_64-elf-ld -nostdlib -z max-page-size=0x1000 -z noexecstack -no-pie --gc-sections -T linker.ld -o codeos-1-kernel.bin --start-group kernel/fb_desktop.o kernel/auth.o kernel/string.o kernel/android_container.o kernel/epoll.o kernel/icmp.o kernel/editor.o kernel/sched.o kernel/zdm.o kernel/waydroid.o kernel/adb.o kernel/xora.o kernel/compat_probe.o kernel/slab.o kernel/csl.o kernel/ai.o kernel/limine.o kernel/display_bridge.o kernel/ext2.o kernel/vm_manager.o kernel/syscall.o kernel/tcp.o kernel/ncvm_probe.o kernel/rootfs.o kernel/fs.o kernel/vfs.o kernel/audit.o kernel/pkg.o kernel/security_advanced.o kernel/android_display.o kernel/umode.o kernel/container.o kernel/netstat.o kernel/ad_block.o kernel/android_rc.o kernel/ip.o kernel/systemm.o kernel/net.o kernel/bootsplash.o kernel/installer_qt.o kernel/codefs.o kernel/block.o kernel/namespace.o kernel/android.o kernel/pe_loader.o kernel/idt.o kernel/codefs_mkfs.o kernel/netdev.o kernel/jbd2.o kernel/pmm.o kernel/https_certs.o kernel/gdm.o kernel/wine_stubs.o kernel/ws.o kernel/device.o kernel/ipc.o kernel/ethernet.o kernel/rng.o kernel/shell.o kernel/exfat_mkfs.o kernel/mm.o kernel/main.o kernel/arp.o kernel/inotify.o kernel/security.o kernel/bas_probe.o kernel/user_wm.o kernel/url.o kernel/zircon.o kernel/part.o kernel/socket.o kernel/gdt.o kernel/audio_mixer.o kernel/elf.o kernel/process.o kernel/penrose_bridge.o kernel/kprintf.o kernel/signal.o kernel/svg.o kernel/capability.o kernel/ace_probe.o kernel/zircapp_probe.o kernel/clamav.o kernel/android_prop.o kernel/vmm.o kernel/udp.o kernel/apphost.o kernel/script.o drivers/usb.o drivers/zircon_ipc.o drivers/nvidia_firmware.o drivers/keyboard.o drivers/usb_printer.o drivers/nvidia_encode.o drivers/nvidia_decode.o drivers/rtl8139.o drivers/edid.o drivers/kb_layout.o drivers/ps2.o drivers/usb_hub.o drivers/usb_wacom.o drivers/wifi.o drivers/mouse_g305.o drivers/usb_dfu.o drivers/usb_gamepad.o drivers/rtl8169.o drivers/nic.o drivers/usb_ehci.o drivers/hdmi.o drivers/usb_acm.o drivers/nvidia_accel.o drivers/e1000.o drivers/drivers.o drivers/usb_bt.o drivers/ata.o drivers/nvidia.o drivers/kbd_aula_f87.o drivers/gesture.o drivers/virtio_net.o drivers/ac97.o drivers/usb_uhci.o drivers/usb_rndis.o drivers/nvidia_sim.o drivers/usb_xhci.o drivers/cdc_eth.o drivers/usb_audio.o drivers/mouse.o drivers/nvme.o drivers/timer.o drivers/hid_parser.o drivers/nvidia_ids.o drivers/input.o drivers/usb_msc.o drivers/speaker.o drivers/usb_mtp.o drivers/audio.o drivers/usb_uvc.o lvgl/src/widgets/lv_switch.o lvgl/src/widgets/lv_checkbox.o lvgl/src/widgets/lv_objx_templ.o lvgl/src/widgets/lv_table.o lvgl/src/widgets/lv_slider.o lvgl/src/widgets/lv_label.o lvgl/src/widgets/lv_bar.o lvgl/src/widgets/lv_textarea.o lvgl/src/widgets/lv_line.o lvgl/src/widgets/lv_dropdown.o lvgl/src/widgets/lv_canvas.o lvgl/src/widgets/lv_img.o lvgl/src/widgets/lv_arc.o lvgl/src/widgets/lv_btnmatrix.o lvgl/src/widgets/lv_roller.o lvgl/src/widgets/lv_btn.o lvgl/src/core/lv_theme.o lvgl/src/core/lv_obj.o lvgl/src/core/lv_obj_pos.o lvgl/src/core/lv_obj_scroll.o lvgl/src/core/lv_refr.o lvgl/src/core/lv_obj_tree.o lvgl/src/core/lv_obj_class.o lvgl/src/core/lv_event.o lvgl/src/core/lv_disp.o lvgl/src/core/lv_obj_style.o lvgl/src/core/lv_indev.o lvgl/src/core/lv_obj_style_gen.o lvgl/src/core/lv_group.o lvgl/src/core/lv_indev_scroll.o lvgl/src/core/lv_obj_draw.o lvgl/src/font/lv_font_montserrat_14.o lvgl/src/font/lv_font_montserrat_22.o lvgl/src/font/lv_font_montserrat_36.o lvgl/src/font/lv_font_montserrat_46.o lvgl/src/font/lv_font_montserrat_12.o lvgl/src/font/lv_font_montserrat_42.o lvgl/src/font/lv_font_montserrat_30.o lvgl/src/font/lv_font_unscii_16.o lvgl/src/font/lv_font_montserrat_16.o lvgl/src/font/lv_font.o lvgl/src/font/lv_font_montserrat_20.o lvgl/src/font/lv_font_fmt_txt.o lvgl/src/font/lv_font_simsun_16_cjk.o lvgl/src/font/lv_font_unscii_8.o lvgl/src/font/lv_font_montserrat_28.o lvgl/src/font/lv_font_montserrat_26.o lvgl/src/font/lv_font_montserrat_34.o lvgl/src/font/lv_font_loader.o lvgl/src/font/lv_font_montserrat_18.o lvgl/src/font/lv_font_montserrat_40.o lvgl/src/font/lv_font_montserrat_32.o lvgl/src/font/lv_font_montserrat_12_subpx.o lvgl/src/font/lv_font_montserrat_24.o lvgl/src/font/lv_font_montserrat_48.o lvgl/src/font/lv_font_montserrat_8.o lvgl/src/font/lv_font_dejavu_16_persian_hebrew.o lvgl/src/font/lv_font_montserrat_28_compressed.o lvgl/src/font/lv_font_montserrat_44.o lvgl/src/font/lv_font_montserrat_38.o lvgl/src/font/lv_font_montserrat_10.o lvgl/src/hal/lv_hal_tick.o lvgl/src/hal/lv_hal_indev.o lvgl/src/hal/lv_hal_disp.o lvgl/src/extra/widgets/msgbox/lv_msgbox.o lvgl/src/extra/widgets/calendar/lv_calendar_header_dropdown.o lvgl/src/extra/widgets/calendar/lv_calendar.o lvgl/src/extra/widgets/calendar/lv_calendar_header_arrow.o lvgl/src/extra/widgets/list/lv_list.o lvgl/src/extra/widgets/menu/lv_menu.o lvgl/src/extra/widgets/meter/lv_meter.o lvgl/src/extra/widgets/chart/lv_chart.o lvgl/src/extra/widgets/tileview/lv_tileview.o lvgl/src/extra/widgets/imgbtn/lv_imgbtn.o lvgl/src/extra/widgets/led/lv_led.o lvgl/src/extra/widgets/keyboard/lv_keyboard.o lvgl/src/extra/widgets/win/lv_win.o lvgl/src/extra/widgets/span/lv_span.o lvgl/src/extra/widgets/spinbox/lv_spinbox.o lvgl/src/extra/widgets/animimg/lv_animimg.o lvgl/src/extra/widgets/spinner/lv_spinner.o lvgl/src/extra/widgets/colorwheel/lv_colorwheel.o lvgl/src/extra/widgets/tabview/lv_tabview.o lvgl/src/extra/lv_extra.o lvgl/src/extra/layouts/grid/lv_grid.o lvgl/src/extra/layouts/flex/lv_flex.o lvgl/src/extra/themes/mono/lv_theme_mono.o lvgl/src/extra/themes/basic/lv_theme_basic.o lvgl/src/extra/themes/default/lv_theme_default.o lvgl/src/draw/lv_draw.o lvgl/src/draw/lv_draw_arc.o lvgl/src/draw/lv_img_decoder.o lvgl/src/draw/lv_draw_line.o lvgl/src/draw/lv_draw_label.o lvgl/src/draw/lv_draw_layer.o lvgl/src/draw/lv_draw_triangle.o lvgl/src/draw/lv_draw_transform.o lvgl/src/draw/lv_draw_mask.o lvgl/src/draw/sw/lv_draw_sw_blend.o lvgl/src/draw/sw/lv_draw_sw_img.o lvgl/src/draw/sw/lv_draw_sw_polygon.o lvgl/src/draw/sw/lv_draw_sw_gradient.o lvgl/src/draw/sw/lv_draw_sw_transform.o lvgl/src/draw/sw/lv_draw_sw_rect.o lvgl/src/draw/sw/lv_draw_sw_dither.o lvgl/src/draw/sw/lv_draw_sw.o lvgl/src/draw/sw/lv_draw_sw_layer.o lvgl/src/draw/sw/lv_draw_sw_arc.o lvgl/src/draw/sw/lv_draw_sw_line.o lvgl/src/draw/sw/lv_draw_sw_letter.o lvgl/src/draw/lv_img_cache.o lvgl/src/draw/lv_draw_rect.o lvgl/src/draw/lv_draw_img.o lvgl/src/draw/lv_img_buf.o lvgl/src/misc/lv_printf.o lvgl/src/misc/lv_log.o lvgl/src/misc/lv_math.o lvgl/src/misc/lv_bidi.o lvgl/src/misc/lv_style_gen.o lvgl/src/misc/lv_utils.o lvgl/src/misc/lv_lru.o lvgl/src/misc/lv_color.o lvgl/src/misc/lv_anim.o lvgl/src/misc/lv_templ.o lvgl/src/misc/lv_txt.o lvgl/src/misc/lv_txt_ap.o lvgl/src/misc/lv_async.o lvgl/src/misc/lv_anim_timeline.o lvgl/src/misc/lv_timer.o lvgl/src/misc/lv_fs.o lvgl/src/misc/lv_style.o lvgl/src/misc/lv_gc.o lvgl/src/misc/lv_area.o lvgl/src/misc/lv_mem.o lvgl/src/misc/lv_tlsf.o lvgl/src/misc/lv_ll.o arch/pci.o arch/serial.o arch/rtc.o arch/apic.o arch/x86_64/cpu.o lvgl_wm.o lvgl_port.o ../pkgs/core/codec/src/codec_wav.o ../pkgs/core/codec/src/codec_png.o ../pkgs/core/codec/src/codec_registry.o ../pkgs/core/codec/src/codec_inflate.o ../pkgs/core/codec/src/codec_bmp.o ../pkgs/core/codec/src/codec_shell.o ../pkgs/core/graphics/src/virtio_gpu.o ../pkgs/core/graphics/src/gpu.o ../pkgs/core/graphics/src/gpu_accel.o ../pkgs/core/mbedtls/src/ssl_tls12_server.o ../pkgs/core/mbedtls/src/lms.o ../pkgs/core/mbedtls/src/ecp_curves.o ../pkgs/core/mbedtls/src/nist_kw.o ../pkgs/core/mbedtls/src/aes.o ../pkgs/core/mbedtls/src/psa_crypto_rsa.o ../pkgs/core/mbedtls/src/psa_crypto_slot_management.o ../pkgs/core/mbedtls/src/sha3.o ../pkgs/core/mbedtls/src/base64.o ../pkgs/core/mbedtls/src/hmac_drbg.o ../pkgs/core/mbedtls/src/memory_buffer_alloc.o ../pkgs/core/mbedtls/src/ssl_tls12_client.o ../pkgs/core/mbedtls/src/pkcs5.o ../pkgs/core/mbedtls/src/des.o ../pkgs/core/mbedtls/src/x509write.o ../pkgs/core/mbedtls/src/psa_crypto_mac.o ../pkgs/core/mbedtls/src/oid.o ../pkgs/core/mbedtls/src/hkdf.o ../pkgs/core/mbedtls/src/psa_crypto_driver_wrappers_no_static.o ../pkgs/core/mbedtls/src/asn1write.o ../pkgs/core/mbedtls/src/sha1.o ../pkgs/core/mbedtls/src/ecdsa.o ../pkgs/core/mbedtls/src/mps_reader.o ../pkgs/core/mbedtls/src/ecp.o ../pkgs/core/mbedtls/src/poly1305.o ../pkgs/core/mbedtls/src/camellia.o ../pkgs/core/mbedtls/src/ssl_client.o ../pkgs/core/mbedtls/src/pkwrite.o ../pkgs/core/mbedtls/src/psa_crypto_ffdh.o ../pkgs/core/mbedtls/src/cipher.o ../pkgs/core/mbedtls/src/x509write_csr.o ../pkgs/core/mbedtls/src/cmac.o ../pkgs/core/mbedtls/src/ssl_tls13_keys.o ../pkgs/core/mbedtls/src/ecjpake.o ../pkgs/core/mbedtls/src/ecp_curves_new.o ../pkgs/core/mbedtls/src/ssl_tls13_client.o ../pkgs/core/mbedtls/src/net_sockets.o ../pkgs/core/mbedtls/src/platform.o ../pkgs/core/mbedtls/src/psa_crypto_client.o ../pkgs/core/mbedtls/src/timing.o ../pkgs/core/mbedtls/src/bignum_mod_raw.o ../pkgs/core/mbedtls/src/x509_create.o ../pkgs/core/mbedtls/src/mbedtls_codeos_platform.o ../pkgs/core/mbedtls/src/psa_crypto.o ../pkgs/core/mbedtls/src/pkcs12.o ../pkgs/core/mbedtls/src/lmots.o ../pkgs/core/mbedtls/src/psa_util.o ../pkgs/core/mbedtls/src/md.o ../pkgs/core/mbedtls/src/pkparse.o ../pkgs/core/mbedtls/src/psa_crypto_se.o ../pkgs/core/mbedtls/src/pk_wrap.o ../pkgs/core/mbedtls/src/sha512.o ../pkgs/core/mbedtls/src/ssl_cookie.o ../pkgs/core/mbedtls/src/x509_crt.o ../pkgs/core/mbedtls/src/ssl_ciphersuites.o ../pkgs/core/mbedtls/src/entropy_poll.o ../pkgs/core/mbedtls/src/psa_its_file.o ../pkgs/core/mbedtls/src/entropy.o ../pkgs/core/mbedtls/src/platform_util.o ../pkgs/core/mbedtls/src/bignum.o ../pkgs/core/mbedtls/src/bignum_mod.o ../pkgs/core/mbedtls/src/x509_crl.o ../pkgs/core/mbedtls/src/bignum_core.o ../pkgs/core/mbedtls/src/x509write_crt.o ../pkgs/core/mbedtls/src/psa_crypto_ecp.o ../pkgs/core/mbedtls/src/pkcs7.o ../pkgs/core/mbedtls/src/ecdh.o ../pkgs/core/mbedtls/src/gcm.o ../pkgs/core/mbedtls/src/sha256.o ../pkgs/core/mbedtls/src/version.o ../pkgs/core/mbedtls/src/constant_time.o ../pkgs/core/mbedtls/src/pk.o ../pkgs/core/mbedtls/src/ccm.o ../pkgs/core/mbedtls/src/x509_csr.o ../pkgs/core/mbedtls/src/asn1parse.o ../pkgs/core/mbedtls/src/psa_crypto_storage.o ../pkgs/core/mbedtls/src/version_features.o ../pkgs/core/mbedtls/src/debug.o ../pkgs/core/mbedtls/src/ctr_drbg.o ../pkgs/core/mbedtls/src/ssl_debug_helpers_generated.o ../pkgs/core/mbedtls/src/aesce.o ../pkgs/core/mbedtls/src/chacha20.o ../pkgs/core/mbedtls/src/rsa.o ../pkgs/core/mbedtls/src/cipher_wrap.o ../pkgs/core/mbedtls/src/psa_crypto_aead.o ../pkgs/core/mbedtls/src/psa_crypto_pake.o ../pkgs/core/mbedtls/src/rsa_alt_helpers.o ../pkgs/core/mbedtls/src/md5.o ../pkgs/core/mbedtls/src/psa_crypto_cipher.o ../pkgs/core/mbedtls/src/error.o ../pkgs/core/mbedtls/src/ssl_tls13_server.o ../pkgs/core/mbedtls/src/ssl_tls.o ../pkgs/core/mbedtls/src/ripemd160.o ../pkgs/core/mbedtls/src/mps_trace.o ../pkgs/core/mbedtls/src/ssl_ticket.o ../pkgs/core/mbedtls/src/x509.o ../pkgs/core/mbedtls/src/aesni.o ../pkgs/core/mbedtls/src/aria.o ../pkgs/core/mbedtls/src/threading.o ../pkgs/core/mbedtls/src/ssl_cache.o ../pkgs/core/mbedtls/src/ssl_msg.o ../pkgs/core/mbedtls/src/pem.o ../pkgs/core/mbedtls/src/dhm.o ../pkgs/core/mbedtls/src/padlock.o ../pkgs/core/mbedtls/src/ssl_tls13_generic.o ../pkgs/core/mbedtls/src/chachapoly.o ../pkgs/core/mbedtls/src/psa_crypto_hash.o ../pkgs/core/openssl/src/ossl_shim.o ../pkgs/core/openssl/src/ossl_https.o ../pkgs/core/panels/src/updater.o ../pkgs/core/panels/src/lgame.o ../pkgs/core/panels/src/lgame_pong.o ../pkgs/core/panels/src/lgame_snake.o ../pkgs/core/panels/src/lgame_rooms.o ../pkgs/core/panels/src/fetch.o kernel/x11_server.o kernel/x11_stubs.o ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o kernel/cxx_support.o kernel/stdcxx_support.o kernel/xserver.o arch/fb.o arch/cursor_theme.o kernel/desktop.o kernel/qt_desktop.o ../pkgs/core/panels/src/pixelman.o kernel/hyperde/hyperde_shell.o kernel/hyperde/hyperde_config.o kernel/hyperde/hyperde_theme.o kernel/hyperde/hyperde_keybind.o kernel/hyperde/hyperde_launcher.o kernel/hyperde/hyperde_notify.o kernel/hyperde/hyperde_wayland.o arch/syscall_entry.o arch/vectors.o arch/umode_entry.o arch/boot.o kernel/initramfs_files.o kernel/embed_kernel.o kernel/embed_limine.o kernel/embed_limine_conf.o kernel/embed_splash.o --whole-archive  --no-whole-archive kernel/rust_ow/target/x86_64-unknown-none/release/libow_http.a kernel/rust_penrose/target/x86_64-unknown-none/release/libwindowland.a  ../pkgs/core/openssl/lib/libcrypto.a ../pkgs/core/openssl/lib/libssl.a --end-group
+/usr/bin/x86_64-elf-ld: warning: codeos-1-kernel.bin has a LOAD segment with RWX permissions
+Built: codeos-1-kernel.bin
+rm -rf /tmp/codeos-iso
+cp -r bootloader/iso_root /tmp/codeos-iso
+cp codeos-1-kernel.bin /tmp/codeos-iso/boot/
+cp bootloader/limine.conf /tmp/codeos-iso/boot/
+cp bootloader/splash.png /tmp/codeos-iso/boot/
+cp bootloader/limine-bios-cd.bin /tmp/codeos-iso/
+cp bootloader/limine-uefi-cd.bin /tmp/codeos-iso/
+cp disk.img /tmp/codeos-iso/disk.img
+xorriso -as mkisofs -b limine-bios-cd.bin \
+	-no-emul-boot -boot-load-size 4 -boot-info-table \
+	--efi-boot limine-uefi-cd.bin \
+	-efi-boot-part --efi-boot-image --protective-msdos-label \
+	/tmp/codeos-iso -o codeos-1.0.iso
+xorriso 1.5.8.pl02 : RockRidge filesystem manipulator, libburnia project.
+
+Drive current: -outdev 'stdio:codeos-1.0.iso'
+Media current: stdio file, overwriteable
+Media status : is blank
+Media summary: 0 sessions, 0 data blocks, 0 data,  150g free
+Added to ISO image: directory '/'='/tmp/codeos-iso'
+xorriso : UPDATE :      11 files added in 1 seconds
+xorriso : UPDATE :      11 files added in 1 seconds
+xorriso : WARNING : EFI boot equipment is provided but no directory /EFI/BOOT
+xorriso : WARNING : will emerge in the ISO filesystem. A popular method to
+xorriso : WARNING : prepare a USB stick on MS-Windows relies on having in the
+xorriso : WARNING : ISO filesystem a copy of the EFI System Partition tree.
+xorriso : UPDATE : Thank you for being patient. Working since 0 seconds.
+ISO image produced: 72166 sectors
+Written to medium : 72166 sectors at LBA 0
+Writing to 'stdio:codeos-1.0.iso' completed successfully.
+
+./bootloader/limine-deploy bios-install codeos-1.0.iso
+Physical block size of 512 bytes.
+Installing to GPT. Logical block size of 512 bytes.
+Secondary header at LBA 0x46797.
+Secondary header valid.
+Detected ISOHYBRID with a GUID partition table (GPT).
+Converting to MBR for improved compatibility...
+Conversion successful.
+No active partition found, some systems may not boot.
+Setting partition 1 as active to work around the issue...
+Installing to MBR.
+Stage 2 to be located at byte offset 0x200.
+Reminder: Remember to copy the limine-bios.sys file in either
+          the root, /boot, /limine, or /boot/limine directories of
+          one of the partitions on the device, or boot will fail!
+Limine BIOS stages installed successfully.
+Limine ISO: codeos-1.0.iso (with pre-baked disk.img)
+make: Leaving directory '/home/codeosuser/CodeOS/kernel'

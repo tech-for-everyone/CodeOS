@@ -406,7 +406,9 @@ static void uw_raw_tick(void) {
      * The Qt desktop already paints its own backdrop; clearing it here would
      * erase the menubar and dock. */
     static int backdrop_done = 0;
-    if (!uw_qt_mode && !backdrop_done) {
+    extern int hyperde_native_active(void) __attribute__((weak));
+    if (!uw_qt_mode && !backdrop_done &&
+        !(hyperde_native_active && hyperde_native_active())) {
         fb_fill(UW_BACKDROP);
         backdrop_done = 1;
     }

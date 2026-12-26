@@ -126,6 +126,7 @@ extern "C" const Palette *hyperde_pal(void) { return &PAL; }
 static uint32_t FB_Wv, FB_Hv;
 static int ACTIVEv = 1, INIT_DONEv, LAST_MINv = -1, LAST_CPUv = -1;
 static int WS_CURv, WS_NUMv = 6;
+static uint32_t UI_GENv = 1;
 static uint64_t DRAWSv, LAST_MSv, LAST_MEMv, LAST_WMSIGv = (uint64_t)-1, LAST_XSIGv = (uint64_t)-1;
 static void *CM_WMv;
 static uint64_t cpu_last_total, cpu_last_busy;
@@ -159,10 +160,10 @@ static void fill_rect(uint32_t *buf, uint32_t stride, uint32_t w, uint32_t h, in
     if (y0<0) y0=0; if (y1>=(int64_t)h) y1=h-1;
     for (int64_t y=y0;y<=y1;y++) for (int64_t x=x0;x<=x1;x++) hyperde_glass_px(buf,stride,w,h,x,y,c,a);
 }
-void hyperde_fill_circle(uint32_t *buf, uint32_t stride, uint32_t w, uint32_t h, int64_t cx,int64_t cy,int64_t r, uint32_t c, uint32_t) {
+void hyperde_fill_circle(uint32_t *buf, uint32_t stride, uint32_t w, uint32_t h, int64_t cx,int64_t cy,int64_t r, uint32_t c, uint32_t a) {
     int64_t rr=r*r;
     for (int64_t y=cy-r;y<=cy+r;y++) for (int64_t x=cx-r;x<=cx+r;x++) {
-        int64_t dx=x-cx, dy=y-cy; if (dx*dx+dy*dy<=rr) px(buf,stride,w,h,x,y,c);
+        int64_t dx=x-cx, dy=y-cy; if (dx*dx+dy*dy<=rr) hyperde_glass_px(buf,stride,w,h,x,y,c,a);
     }
 }
 void hyperde_round_rect(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h,int64_t x0,int64_t y0,int64_t x1,int64_t y1,int64_t r,uint32_t c,uint32_t a){
@@ -212,12 +213,19 @@ static const char *MONTHS3[12]={"JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG",
 /* Forward decls for render - implemented below with full logic? To keep this manageable,
    I implement a compact but functional bar/chrome matching the Rust behavior. */
 
-extern "C" void hyperde_shell_set_workspace(int cur, int num){ WS_CURv=cur; WS_NUMv=num; }
+extern "C" void hyperde_shell_set_workspace(int cur, int num){
+    if(num<1) num=1; if(num>9) num=9;
+    if(cur<0) cur=0; if(cur>=num) cur=num-1;
+    if(WS_CURv!=cur || WS_NUMv!=num){ WS_CURv=cur; WS_NUMv=num; UI_GENv++; }
+}
+extern "C" int hyperde_shell_workspace(void){ return WS_CURv; }
+extern "C" int hyperde_shell_workspace_count(void){ return WS_NUMv; }
+extern "C" uint32_t hyperde_shell_ui_generation(void){ return UI_GENv; }
 extern "C" int hyperde_shell_cpu(void){ return cpu_percent(); }
 extern "C" int hyperde_shell_mem_mb(void){ return (int)(pmm_count_used()*4096/1024/1024); }
 extern "C" int hyperde_shell_mem_total_mb(void){ return (int)(pmm_total_pages()*4096/1024/1024); }
 extern "C" int hyperde_shell_active(void){ return ACTIVEv; }
-extern "C" int hyperde_shell_set_active(int v){ int old=ACTIVEv; ACTIVEv=v?1:0; if(old!=ACTIVEv) kprintf("HYPERDE: compositor switched %d->%d\n",old,ACTIVEv); return ACTIVEv; }
+extern "C" int hyperde_shell_set_active(int v){ int old=ACTIVEv; ACTIVEv=v?1:0; if(old!=ACTIVEv){ UI_GENv++; kprintf("HYPERDE: compositor switched %d->%d\n",old,ACTIVEv); } return ACTIVEv; }
 extern "C" int hyperde_shell_backend(void){ return hyperde_config_backend(); }
 
 static void theme_name_copy(const char *name) {
@@ -243,6 +251,7 @@ extern "C" int hyperde_shell_set_theme(const char *name){
     p.bar_h = hyperde_config_panel_height();
     PAL = p;
     theme_name_copy(name);
+    UI_GENv++;
     kprintf("HYPERDE: theme '%s' applied\n", ACTIVE_THEME);
     return 1;
 }
@@ -292,6 +301,18 @@ extern "C" void hyperde_palette_load_config(void){
 static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h);
 static void render_windows(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h);
 static int focused_app_title(const void *wm, uint8_t *out, size_t max);
+
+/* Native desktop path (hyperde_native.cpp) uses these entry points instead
+ * of prs_compose_frame(), which belongs to the Qt/Windowland frame loop. */
+extern "C" void hyperde_shell_render_bar(uint32_t *buf, uint32_t stride,
+                                         uint32_t w, uint32_t h) {
+    render_bar(buf, stride, w, h);
+}
+extern "C" void hyperde_shell_render_windows_pub(uint32_t *buf, uint32_t stride,
+                                                 uint32_t w, uint32_t h) {
+    render_windows(buf, stride, w, h);
+}
+extern "C" void hyperde_shell_set_wm(void *wm) { CM_WMv = wm; }
 
 extern "C" void hyperde_shell_init(void){
     if (INIT_DONEv) return;
@@ -531,14 +552,36 @@ static void render_bar(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
     int64_t cx = (int64_t)w/2 - (int64_t)cn*10;
     fill_rect(buf,stride,w,h,cx-10,mid-10,cx+(int64_t)cn*20+10,mid+10,PAL.accent,0x14);
     hyperde_draw_text(buf,stride,w,h,cx,mid-8,clock_cache,cn,PAL.text,2,0xFF);
-    /* stats right: compact segments */
-    int cpu=cpu_percent(); int mem=hyperde_shell_mem_mb();
-    uint8_t sb[40]; size_t sn=0;
-    /* The old draft built a throwaway string here whose "MEM " loop never
-     * advanced the pointer.  LLVM proved that infinite loop, deleted the
-     * epilogue after the inlined pmm_count_used() call, and the next frame's
-     * ret consumed a spilled local as its return address.  Build the string
-     * once, directly. */
-    const char *a="CPU "; while(*a) sb[sn++]=*a++; sn+=fmt_int(cpu,0,sb+sn,sizeof(sb)-sn); sb[sn++]='%'; sb[sn++]=' '; sb[sn++]=' '; const char *b="MEM "; while(*b) sb[sn++]=*b++; sn+=fmt_int(mem,0,sb+sn,sizeof(sb)-sn); sb[sn++]='M';
-    hyperde_draw_text(buf,stride,w,h,(int64_t)w - (int64_t)sn*10 - 80, mid-4, sb,sn,PAL.sub,1,0xFF);
+    /* Right-hand status rail: hit boxes mirror hyperde_shell_bar_hit()
+     * (900 NET, 901 CPU, 902 MEM, 904 theme, 905 quick settings). */
+    {
+        int cpu = cpu_percent();
+        int mem = hyperde_shell_mem_mb();
+        uint8_t v[16]; size_t vn;
+        int64_t rx = (int64_t)w - 238;
+        fill_rect(buf,stride,w,h,rx-4,mid-11,rx+52,mid+11,PAL.highlight,0x08);
+        vn=0; v[vn++]='M'; vn+=fmt_int(mem,0,v+vn,sizeof(v)-vn);
+        hyperde_draw_text(buf,stride,w,h,rx+4,mid-4,v,vn,PAL.sub,1,0xFF);
+
+        rx = (int64_t)w - 178;
+        fill_rect(buf,stride,w,h,rx-4,mid-11,rx+52,mid+11,PAL.highlight,0x05);
+        vn=0; v[vn++]='C'; vn+=fmt_int(cpu,0,v+vn,sizeof(v)-vn); if(vn<sizeof(v)-1) v[vn++]='%';
+        hyperde_draw_text(buf,stride,w,h,rx+4,mid-4,v,vn,PAL.sub,1,0xFF);
+
+        rx = (int64_t)w - 118;
+        uint32_t netc = PAL.sub;
+        for (int i=0;i<3;i++) {
+            int64_t bh = 4 + i*3;
+            fill_rect(buf,stride,w,h,rx+6+i*7,mid+4-bh,rx+9+i*7,mid+4,i==2?PAL.accent:netc,0xCC);
+        }
+        hyperde_draw_text(buf,stride,w,h,rx+30,mid-4,(const uint8_t*)"NET",3,PAL.sub,1,0xFF);
+
+        /* theme / quick-settings buttons */
+        rx = (int64_t)w - 68;
+        hyperde_fill_circle(buf,stride,w,h,rx+17,mid,5,PAL.accent,0xFF);
+        fill_rect(buf,stride,w,h,rx+4,mid-11,rx+30,mid+11,PAL.highlight,0x08);
+        rx = (int64_t)w - 34;
+        for (int gy=0; gy<3; gy++) for (int gx=0; gx<3; gx++)
+            fill_rect(buf,stride,w,h,rx+4+gx*7,mid-9+gy*7,rx+8+gx*7,mid-5+gy*7,PAL.text,0xCC);
+    }
 }

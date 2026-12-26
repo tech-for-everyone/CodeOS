@@ -69,10 +69,9 @@ extern "C" int hyperde_launcher_key(uint32_t scancode){
     return 0;
 }
 
-static void render_launcher(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
+static void render_launcher_body(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
     const Palette *p=hyperde_pal();
     int64_t fw=w, fh=h;
-    for(int64_t y=0;y<fh;y++) for(uint32_t x=0;x<w;x++) hyperde_glass_px(buf,stride,w,h,x,y,0,OVERLAY_ALPHA);
     int64_t box_w=480, box_h=ITEM_H+8, box_x=(fw-box_w)/2, box_y=fh/3-box_h;
     hyperde_round_rect(buf,stride,w,h,box_x,box_y,box_x+box_w,box_y+box_h,12,p->glass_top,0xE8);
     for(int64_t x=box_x;x<box_x+box_w;x++){ hyperde_glass_px(buf,stride,w,h,x,box_y,p->accent,0x88); hyperde_glass_px(buf,stride,w,h,x,box_y+box_h-1,p->accent,0x44); }
@@ -91,6 +90,11 @@ static void render_launcher(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h)
     if(!filter_count) hyperde_draw_text(buf,stride,w,h,box_x+16,list_y+8,(const uint8_t*)"no matching apps",16,p->sub,1,0x80);
 }
 
+static void render_launcher(uint32_t *buf,uint32_t stride,uint32_t w,uint32_t h){
+    for(uint32_t y=0;y<h;y++) for(uint32_t x=0;x<w;x++) hyperde_glass_px(buf,stride,w,h,x,y,0,OVERLAY_ALPHA);
+    render_launcher_body(buf,stride,w,h);
+}
+
 extern "C" int hyperde_launcher_render(void){
     if(!lopen) return 0;
     uint32_t *buf=fb_get_active_buffer(); if(!buf) return 0;
@@ -98,6 +102,24 @@ extern "C" int hyperde_launcher_render(void){
     uint32_t stride = pitch>0?(uint32_t)pitch/4:w;
     render_launcher(buf,stride,w,h);
     return 1;
+}
+
+/* Hit-testing shares the paint geometry above.  Return -1 outside, -2 for
+ * the query field, and the visible row index for a result. */
+extern "C" int hyperde_launcher_hit(int x,int y){
+    if(!lopen) return -1;
+    int64_t w=(int64_t)fb_getwidth(), h=(int64_t)fb_getheight();
+    if(w<=0||h<=0) return -1;
+    int64_t box_w=480, box_h=ITEM_H+8;
+    int64_t box_x=(w-box_w)/2, box_y=h/3-box_h;
+    int64_t list_y=box_y+box_h+8;
+    if(x<box_x || x>=box_x+box_w) return -1;
+    if(y>=box_y && y<box_y+box_h) return -2;
+    if(y>=list_y){
+        int idx=(int)((y-list_y)/ITEM_H);
+        if(idx>=0 && (uint32_t)idx<filter_count && idx<MAX_VISIBLE) return idx;
+    }
+    return -1;
 }
 extern "C" uint32_t hyperde_launcher_poll_launch(void){ uint32_t v=launch_idx; launch_idx=0xFFFFFFFFu; return v; }
 extern "C" int hyperde_launcher_get_cmd(uint32_t idx, uint8_t *out, uint32_t max_len){
@@ -161,7 +183,14 @@ extern "C" uint32_t hyperde_launcher_match_count(void){ return filter_count; }
 extern "C" void hyperde_launcher_input(uint32_t sc){ hyperde_launcher_key(sc); }
 extern "C" void hyperde_launcher_pump(void){}
 extern "C" int hyperde_launcher_pump_render(void){ return hyperde_launcher_render(); }
-extern "C" void hyperde_launcher_register_default_apps(void){}
+extern "C" void hyperde_launcher_register_default_apps(void){
+    if(app_count) return;
+    hyperde_launcher_register("ACE UI",      "/bin/ace-layout",  'A');
+    hyperde_launcher_register("Terminal",    "native:terminal",  '>');
+    hyperde_launcher_register("Quick Settings","native:settings",'S');
+    hyperde_launcher_register("About CodeOS","native:about",     'i');
+    hyperde_launcher_register("Next Theme",  "native:theme",     'T');
+}
 extern "C" void hyperde_launcher_set_open(int o){ if(o) hyperde_launcher_open(); else hyperde_launcher_close(); }
 extern "C" uint32_t hyperde_launcher_get_sel(void){ return sel_idx; }
 extern "C" void hyperde_launcher_set_sel(uint32_t s){ if(s<filter_count) sel_idx=s; }
@@ -177,7 +206,10 @@ extern "C" uint32_t hyperde_launcher_take_launch(void){ return hyperde_launcher_
 extern "C" void hyperde_launcher_add(const char *n,const char *c){ hyperde_launcher_register(n,c,'>'); }
 extern "C" int hyperde_launcher_active(void){ return lopen; }
 extern "C" void hyperde_launcher_frame(void){ hyperde_launcher_render(); }
-extern "C" void hyperde_launcher_handle_click(int x,int y){ (void)x;(void)y; }
+extern "C" void hyperde_launcher_handle_click(int x,int y){
+    int hit=hyperde_launcher_hit(x,y);
+    if(hit>=0){ sel_idx=(uint32_t)hit; hyperde_launcher_confirm(); }
+}
 extern "C" void hyperde_launcher_ensure_filter(void){ apply_filter(); }
 extern "C" void hyperde_launcher_set_visible(int v){ hyperde_launcher_set_open(v); }
 extern "C" uint32_t hyperde_launcher_pending_launch(void){ return launch_idx; }

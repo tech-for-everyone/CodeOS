@@ -113,10 +113,22 @@ static int find_user(const char *name) {
  * driver's own event ring for the desktop's shortcut detector. */
 #define INPUT_MOD_SUPER 8
 
+static int shell_gui_input;
+
+void shell_set_gui_input(int on) {
+    shell_gui_input = on ? 1 : 0;
+}
+
 static int input_getchar(void) {
     input_event_t ev;
     int spins = 0;
     while (1) {
+        if (shell_gui_input) {
+            if (serial_available())
+                return serial_readchar();
+            sched_sleep_ms(10);
+            continue;
+        }
         input_poll();
         if (mouse_available()) {
             fb_cursor_move(mouse_get_x(), mouse_get_y());
@@ -162,6 +174,7 @@ int shell_readln(char *buf, int max) {
 }
 
 int shell_kbhit(void) {
+    if (shell_gui_input) return serial_available() ? serial_readchar() : 0;
     input_poll();
     if (mouse_available()) {
         fb_cursor_move(mouse_get_x(), mouse_get_y());
