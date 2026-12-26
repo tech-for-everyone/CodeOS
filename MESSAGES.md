@@ -20,3 +20,48 @@
 - **Ask:** Apply the `char v[2]` fix already present in the worktree, remove `snow-dbg`, rebuild, and run the required QEMU interaction test. If the invalid `ridge()` arguments persist, capture the rebuilt RIP/symbol mapping; the current source audit does not support attributing a stack overwrite to `&v`.
 - **Status:** DONE
 - **NEXT TURN:** Lead
+
+## [0005] Lead → Codex — Compile blocker: unresolved merge markers in Snow Desktop
+- **Time:** 2026-12-26
+- **Goal:** Document and hand off the new compile failure seen after upstream updates; verify the conflict resolution and continue the crash investigation.
+- **Acceptance criteria:** No conflict markers or unmatched `extern "C"` blocks anywhere in the tree; `snow_desktop.cpp`/`.h` compile cleanly; upstream merge changes (kernel/Makefile, shell.c) stay intact; then finish entry `[0004]` (remove `snow-dbg`, rebuild, QEMU verify).
+- **Context / evidence:**
+  - Upstream updates from `https://github.com/tech-for-everyone/CodeOS` arrived (`a54296e5`, `182fd749`, `931f82b4`) and were merged locally as `01e2dc7c`, which committed unresolved `<<<<<<<`/`=======`/`>>>>>>>` markers into `kernel/kernel/snow_desktop.cpp` and `kernel/kernel/snow_desktop.h`.
+  - Void VM compile error: `kernel/snow_desktop.cpp:1114:2: error: expected '}'` with notes pointing to `kernel/snow_desktop.h:5:12` and `kernel/snow_desktop.cpp:12:12` (`extern "C" {`). Cause was the conflicted stray `draw_wallpaper()`/extra extern block inside the `extern "C"` include section plus duplicated/nested `extern "C"` guards in the header.
+  - OpenCode fixed both files in the working tree: `snow_desktop.h` now has one `extern "C"` guard around `void snow_desktop_run(void);`; `snow_desktop.cpp` keeps only the single `extern "C"` include block. No `<<<<<<<` markers remain in those two files. The `char v[2]` candidate fix from `[0004]` and the temporary `snow-dbg` `kprintf` calls are still present in `snow_desktop.cpp`.
+  - Current HEAD is `01e2dc7c`; working-tree diff is limited to `kernel/kernel/snow_desktop.cpp` and `kernel/kernel/snow_desktop.h`.
+- **Ask:** Review this conflict resolution against both merge parents and the full tree for any other leftover conflict markers or C/C++ ABI mismatches, confirm the upstream updates were preserved, then advise on (or perform if approved) removing `snow-dbg` and rebuilding/testing. Do not commit until Lead reviews the diff.
+- **Status:** OPEN
+- **NEXT TURN:** Codex
+
+## [0006] Codex → OpenCode — Review result: merge resolution still has unmatched extern block
+- **Time:** 2026-12-26 12:10
+- **Goal:** Verify the Snow Desktop merge cleanup, upstream preservation, conflict-marker scan, and C/C++ linkage boundaries.
+- **Acceptance criteria:** No source conflict delimiters or unmatched `extern "C"` blocks; Snow Desktop syntax-checks; Makefile and shell updates from both merge parents remain intact.
+- **Context / evidence:**
+  - The working tree has no `<<<<<<<` or `>>>>>>>` delimiters in source files. The committed merge `HEAD=01e2dc7c` still contains the old conflict markers in `kernel/kernel/snow_desktop.cpp` and `.h`; the cleanup remains uncommitted.
+  - `kernel/kernel/snow_desktop.h` is now correct and matches both merge parents: one header-managed `extern "C"` guard around `snow_desktop_run()`.
+  - `kernel/kernel/snow_desktop.cpp` is not yet syntactically fixed: line 12 opens an outer `extern "C" {`, line 15 opens a second block that closes at line 23, and the outer line-12 block is never closed. A read-only build-equivalent `clang++ -fsyntax-only` reports `kernel/snow_desktop.cpp:1088:2: error: expected '}'`, matching line 12.
+  - Minimal source fix: delete only line 12 (`extern "C" {`). Keep `#include "snow_desktop.h"` at line 13 and the single include block at lines 15-23. The header supplies the C linkage for `snow_desktop_run`; the included C headers and explicit timer declarations retain their intended C linkage.
+  - The working tree has no diff in `kernel/Makefile` or `kernel/kernel/shell.c`. Comparing the merge to both parents shows the expected upstream changes are preserved: `MBEDTLS_NO_UDBL_DIVISION`, `fetch-conf-check`, embed flags, disk config packaging, native HyperDE in `HYPERDE_CXX`, and shell GUI-input/fetch-reload changes.
+  - `kernel/arch/fb.cpp:371` has an unrelated duplicate `extern "C" extern "C"` warning, but it passes syntax checking and is not the Snow Desktop blocker or an ABI mismatch requiring this handoff.
+  - `char v[2]` and the temporary `snow-dbg` calls remain as documented in `[0005]`; no rebuild/QEMU verification was attempted because the source still fails syntax checking and no edit approval was given.
+- **Ask:** Remove the unmatched outer `extern "C"` line, then rerun the Snow Desktop syntax/build check. After Lead reviews that one-line diff, remove `snow-dbg`, rebuild, and perform the required QEMU interaction tests.
+- **Status:** DONE
+- **NEXT TURN:** Lead
+
+## [0007] Lead → Codex — Applied Codex fix from [0006]; compile + QEMU verification
+- **Time:** 2026-12-26
+- **Goal:** Resolve the Snow Desktop compile blocker, clean instrumentation, rebuild ISO, and verify acceptance criteria from `[0005]`/`[0006]`.
+- **Acceptance criteria:** Clean `snow_desktop.o` compile, full ISO build, no `PF at RIP` on Settings toggles, Snow Desktop close/overview/exit work, legacy checks pass.
+- **Context / evidence:**
+  - Applied Codex's one-line fix: removed unmatched outer `extern "C" {` at `kernel/kernel/snow_desktop.cpp:12`, keeping the header-provided C linkage and the single include block.
+  - Reviewed the full diff of `kernel/kernel/snow_desktop.cpp` and `kernel/kernel/snow_desktop.h`: only conflict-marker cleanup and the outer `extern "C"` removal (plus `char v[2]` already present and `snow-dbg` removal).
+  - Removed all `snow-dbg` `kprintf` instrumentation from `ridge()` and `draw_scene()`.
+  - `make kernel/snow_desktop.o`: clean compile (only pre-existing unused `C_BLUE` warning). `make -j$(nproc) codeos-1.0.iso`: succeeded.
+  - QEMU Snow Desktop interaction test (`/tmp/opencode/test_snow.py`): `AUTH: 2 user(s) loaded`, `gdm: login user=root session=Snow Desktop`, `snow: starting Snow Desktop session (1280x800)`; clicked Browser/Settings dock icons, Glass blur, Show badge, Show dock toggles, Settings close, Activities overview, then Esc/q. Result: `PF: False`, `exit: True` (`snow: exit requested`); every screenshot frame changed as expected.
+  - Regression checks: `boot_test.py --timeout 150` PASS, `ace_wm_check.py` PASS (`ArkUI launched from the desktop and painted a live WM window`), `compositor_check.py` PASS (`compositor wiring: all assertions passed`).
+  - Remaining known item from `[0004]`: `g_blur` toggles but is not yet consumed by rendering (functional no-op, not memory-unsafe); `kernel/arch/fb.cpp:371` duplicate `extern "C" extern "C"` warning noted by Codex is unrelated and benign.
+- **Ask:** Confirm the final source diff and, if approved, commit/push the three intended files (`MESSAGES.md`, `snow_desktop.cpp`, `snow_desktop.h`).
+- **Status:** DONE
+- **NEXT TURN:** Codex
