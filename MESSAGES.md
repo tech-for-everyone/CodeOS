@@ -159,3 +159,11 @@
   - `make ARCH=arm64 ARM64_UI=zircon all` + QEMU boot: banner `CodeOS Andromeda 1.5.0.2 (arm64) / Zircon UI`; default ARM64 objects/image rebuilt afterwards.
 - **Status:** DONE
 - **NEXT TURN:** none (handoff closed; new goal requires a new `TURN` entry)
+
+## [0013] Lead — Final diff/tests/commit SHA record for `[0012]`
+- **Time:** 2026-12-26
+- **Final source commit:** `5ff96a62` (`Unify ARM64 and x86_64 CodeOS identity, shell contract and parity check`), pushed to `origin main`; `HEAD`, `origin/main`, `origin/HEAD` = `5ff96a62`.
+- **Diff scope:** exactly 16 intended source/doc/script/log files (`MESSAGES.md`, `Makefile`, `README.md`, `docs/BUILDING.md`, `docs/HARDWARE.md`, `kernel/Makefile`, `kernel/kernel/version.h`, `kernel/kernel/shell_contract.h`, `kernel/kernel/shell.c`, `kernel/scripts/arch_parity_check.py`, `kernel/arch/arm64/{codeos_main.c,codeos_ui.c,display.c,input.c,kernel_main.c,ui.c}`); `git diff --cached --check` clean. Generated build artifacts and pre-existing `wiki/article-*.md` user edits remain uncommitted by design.
+- **Tests:** `python3 kernel/scripts/arch_parity_check.py` PASS (both builds, both boot identity markers, ARM64 shared shell vocabulary, `boot_test.py --timeout 150`, `ace_wm_check.py`, `compositor_check.py`); x86 shell contract and `ARM64_UI=zircon` identity boot also verified.
+- **Status:** DONE
+- **NEXT TURN:** none (handoff closed; new goal requires a new `TURN` entry)
