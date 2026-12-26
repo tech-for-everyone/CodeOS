@@ -46,6 +46,7 @@
 #include "security.h"
 #include "ad_block.h"
 #include "version.h"
+#include "shell_contract.h"
 #include "process.h"
 #include "systemm.h"
 #include "syscall.h"
@@ -288,13 +289,15 @@ static void env_unset(const char *name) {
 /* ---------- command table ---------- */
 
 static const char *builtins[] = {
-    "clear", "echo", "timer", "info", "version", "reboot",
+    CODEOS_CMD_CLEAR, CODEOS_CMD_ECHO, "timer", CODEOS_CMD_INFO,
+    CODEOS_CMD_VERSION, CODEOS_CMD_VER, CODEOS_CMD_ARCH, CODEOS_CMD_ABOUT,
+    CODEOS_CMD_HELP, "reboot",
     "export", "unset", "env", "history", "mode", "set", "mouse",
     "ls", "ed", "cd", "pwd", "mkdir", "rmdir", "cat", "rm", "touch", "nano",
-    "mem", "pci", "cpu", "fetch", "fastfetch", "sysfetch", "pacman",
-    "uptime", "uname", "free", "whoami", "hostname", "which",
+    "mem", CODEOS_CMD_PCI, "cpu", "fetch", "fastfetch", "sysfetch", "pacman",
+    CODEOS_CMD_UPTIME, "uname", "free", "whoami", "hostname", "which",
         "sleep", "repeat", "seq", "script", "yes", "true", "false",
-    "wc", "head", "hexdump", "calc",         "date", "rev", "run", "bas", "sort",
+    "wc", "head", "hexdump", "calc", CODEOS_CMD_DATE, "rev", "run", "bas", "sort",
     "cp", "mv", "shutdown", "df", "du", "id", "su", "sudo", "root", "container", "appvm", "kill", "ps",
     "waydroid", "ow", "login", "passwd", "useradd", "userdel", "users",
     "chmod", "chown", "tail", "grep", "find", "ln", "dd",
@@ -875,7 +878,29 @@ static void cmd_info(void) {
 }
 
 static void cmd_version(void) {
-    kprintf("%s\n", KERNEL_UNAME);
+    kprintf("%s\n", CODEOS_IDENTITY);
+}
+
+static void cmd_ver(void) {
+    cmd_version();
+}
+
+static void cmd_arch(void) {
+    kprintf("%s\n", KERNEL_ARCH);
+}
+
+static void cmd_about(void) {
+    kprintf("%s\n", CODEOS_IDENTITY);
+    kprintf("Full x86_64 CodeOS kernel (HyperDE/Snow Desktop, userspace, ext2, network).\n");
+}
+
+static void cmd_help(void) {
+    kprintf("Common commands (shared vocabulary with arm64):\n");
+    kprintf("  help / ver / version   show commands / CodeOS identity\n");
+    kprintf("  date / uptime          clock and uptime\n");
+    kprintf("  info / arch / about    system info, architecture, release\n");
+    kprintf("  clear / echo <text>    clear screen / print text\n");
+    kprintf("See kernel/kernel/shell.c for the full x86_64 command set.\n");
 }
 
 static void cmd_reboot(void) {
@@ -4549,11 +4574,15 @@ static void redirect_run(int argc, char **argv) {
 static void run_builtin(int argc, char **argv) {
     if (argc == 0) return;
     const char *cmd = argv[0];
-    if (strcmp(cmd, "clear") == 0) cmd_clear();
-    else if (strcmp(cmd, "echo") == 0) cmd_echo(argc, argv);
+    if (strcmp(cmd, CODEOS_CMD_CLEAR) == 0) cmd_clear();
+    else if (strcmp(cmd, CODEOS_CMD_ECHO) == 0) cmd_echo(argc, argv);
     else if (strcmp(cmd, "timer") == 0) cmd_timer();
-    else if (strcmp(cmd, "info") == 0) cmd_info();
-    else if (strcmp(cmd, "version") == 0) cmd_version();
+    else if (strcmp(cmd, CODEOS_CMD_INFO) == 0) cmd_info();
+    else if (strcmp(cmd, CODEOS_CMD_VERSION) == 0 ||
+             strcmp(cmd, CODEOS_CMD_VER) == 0) cmd_version();
+    else if (strcmp(cmd, CODEOS_CMD_ARCH) == 0) cmd_arch();
+    else if (strcmp(cmd, CODEOS_CMD_ABOUT) == 0) cmd_about();
+    else if (strcmp(cmd, CODEOS_CMD_HELP) == 0) cmd_help();
     else if (strcmp(cmd, "reboot") == 0) cmd_reboot();
     else if (strcmp(cmd, "export") == 0) cmd_export(argc, argv);
     else if (strcmp(cmd, "unset") == 0) cmd_unset(argc, argv);
@@ -4575,11 +4604,11 @@ static void run_builtin(int argc, char **argv) {
     else if (strcmp(cmd, "vim") == 0) cmd_vim(argc, argv);
     else if (strcmp(cmd, "nvim") == 0) cmd_nvim(argc, argv);
     else if (strcmp(cmd, "mem") == 0) cmd_mem();
-    else if (strcmp(cmd, "pci") == 0) cmd_pci(argc, argv);
+    else if (strcmp(cmd, CODEOS_CMD_PCI) == 0) cmd_pci(argc, argv);
     else if (strcmp(cmd, "cpu") == 0) cmd_cpu();
     else if (strcmp(cmd, "fetch") == 0) cmd_fetch(argc, argv);
     else if (strcmp(cmd, "pacman") == 0) cmd_fetch(argc, argv);
-    else if (strcmp(cmd, "uptime") == 0) cmd_uptime();
+    else if (strcmp(cmd, CODEOS_CMD_UPTIME) == 0) cmd_uptime();
     else if (strcmp(cmd, "uname") == 0) cmd_uname(argc, argv);
     else if (strcmp(cmd, "fastfetch") == 0) cmd_fastfetch();
     else if (strcmp(cmd, "sysfetch") == 0) cmd_sysfetch();
@@ -4599,7 +4628,7 @@ static void run_builtin(int argc, char **argv) {
     else if (strcmp(cmd, "head") == 0) cmd_head(argc, argv);
     else if (strcmp(cmd, "hexdump") == 0) cmd_hexdump(argc, argv);
     else if (strcmp(cmd, "calc") == 0) cmd_calc(argc, argv);
-    else if (strcmp(cmd, "date") == 0) cmd_date();
+    else if (strcmp(cmd, CODEOS_CMD_DATE) == 0) cmd_date();
     else if (strcmp(cmd, "rev") == 0) cmd_rev(argc, argv);
     else if (strcmp(cmd, "exec") == 0) cmd_exec(argc, argv);
     else if (strcmp(cmd, "run") == 0) cmd_run(argc, argv);

@@ -14,14 +14,19 @@ tools are detected rather than assumed.
 | Target | Command | Status |
 |---|---|---|
 | `x86_64` (default) | `make -C kernel all` | Full kernel, desktop, Rust/OpenWeb, Qt panels, ISO |
-| `arm64` / `aarch64` | `make -C kernel ARCH=arm64 all` | **CodeOS ARM64** early port: serial, ramfb, virtio input and a CodeOS shell. Add `ARM64_UI=zircon` for the standalone Zircon mobile demo. |
+| `arm64` / `aarch64` | `make -C kernel ARCH=arm64 all` | **CodeOS ARM64** staged port: same release identity and common shell vocabulary, with serial, ramfb, virtio input and a CodeOS shell. Add `ARM64_UI=zircon` for the standalone Zircon mobile demo. |
 | `arm64` / Raspberry Pi | `make -C kernel arm64-rpi` | Raw `kernel8.img` with DTB-based board/UART/mailbox discovery for Zero 2 W, Pi 3/4/5 profiles. Serial shell only; no USB input. |
 
 The ARM64 target is intentionally **much smaller** than the x86_64 one: no
-userspace, no Rust, no Qt, no filesystem. See [HARDWARE.md](HARDWARE.md) for
-the exact support matrix. It is the target to use on an aarch64 phone or on
-Apple Silicon when you want a bootable image quickly. The Pi build needs
-`dtc` to generate the checked-in DTB fixtures used by QEMU and the host test.
+userspace, no Rust, no Qt, no filesystem. It is the same CodeOS release — the
+root `version` file feeds `kernel/kernel/version.h` through `CODEOS_*` defines
+in `kernel/Makefile`, and both kernel shells include
+`kernel/kernel/shell_contract.h` so `help`, `ver`/`version`, `date`/`uptime`,
+`info`, `arch`, `clear`, `echo`, `pci` and `about` mean the same thing on both
+targets. Commands that need unported subsystems say so explicitly instead of
+claiming to be unknown. See [HARDWARE.md](HARDWARE.md) for the exact support
+matrix and staged parity roadmap. The Pi build needs `dtc` to generate the
+checked-in DTB fixtures used by QEMU and the host test.
 
 ## 2. Prerequisites by host OS
 
@@ -188,6 +193,14 @@ filesystem to check `/configs/os/fetch.conf`).
 from the boot probe and from `ace layout` in the shell. It needs QEMU and a
 built `codeos-1.0.iso`; it is intentionally separate from `make check` because
 boot checks are slower and need a working serial console.
+
+`make arch-parity-check` builds and boots **both** the x86_64 ISO and the ARM64
+`virt` image, asserts the shared `version`-derived identity in both ELFs and
+boot logs, exercises the ARM64 shared shell vocabulary, and runs
+`boot_test.py`, `ace_wm_check.py` and `compositor_check.py` as x86_64 GUI
+regression gates. It needs `qemu-system-x86_64`, `qemu-system-aarch64` and the
+ARM64 cross toolchain (`clang --target=aarch64-linux-gnu` plus
+`aarch64-linux-gnu-ld` or `ld.lld`).
 
 Expected skips are normal and are reported as `SKIP`:
 

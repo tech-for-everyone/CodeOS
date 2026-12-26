@@ -15,6 +15,7 @@
 #include "rtc.h"
 #include "kprintf.h"
 #include "../kernel/types.h"
+#include "../kernel/version.h"
 
 /* ────────────────────────────────────────────────────────────────────────
  * Framework state
@@ -162,7 +163,7 @@ static void draw_status(void) {
         fb_drawstr_px((uint32_t)(bx + bw + 12), 12, g_active->name,
                       0xffffff, 0x0f1522);
     } else {
-        fb_drawstr_px(16, 12, "Zircon 1.0", 0xdfe6f2, 0x0f1522);
+        fb_drawstr_px(16, 12, CODEOS_IDENTITY, 0xdfe6f2, 0x0f1522);
     }
 
     /* network bars + battery */

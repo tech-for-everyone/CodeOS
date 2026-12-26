@@ -8,9 +8,13 @@ works — not a bajillion distros, one approachable system.
 **Internal Codename:** Andromeda
 ## Features
 
-- **x86_64 kernel** with Limine / Multiboot2 boot, plus an experimental ARM64
-  path for QEMU `virt` and a Raspberry Pi `kernel8.img` (Zero 2 W, Pi 3/4/5
-  DTB profiles)
+- **One CodeOS, two architecture targets** — the full `x86_64` kernel (Limine /
+  Multiboot2 boot, desktop, userspace, ext2, network) and the staged `arm64`
+  port (QEMU `virt` and Raspberry Pi `kernel8.img` with Zero 2 W, Pi 3/4/5 DTB
+  profiles). Both report the same release identity from the root `version` file
+  and share a common shell command vocabulary (`kernel/kernel/version.h` and
+  `kernel/kernel/shell_contract.h`). See [HARDWARE.md](docs/HARDWARE.md) for the
+  ARM64 capabilities still being ported.
 - **Desktop GUI** — menubar, dock, launcher, windows, OpenWeb browser panel
 - **ArkUI/ACE** — an in-tree declarative UI runtime in `arkui/` is built as
   `/bin/ace-layout`, laid out and painted through CodeOS's window bridge, and
@@ -125,6 +129,21 @@ Root `Makefile` shortcuts:
 | `make run`  | Build kernel and run in QEMU         |
 | `make clean`| Clean kernel/userspace objects       |
 | `make help` | Show all available targets           |
+
+### One OS, two targets
+
+`x86_64` is the complete CodeOS experience. `arm64` is the staged laptop/board
+port: it shares the release identity, kernel branding and common shell commands
+(`help`, `ver`/`version`, `date`/`uptime`, `info`, `arch`, `clear`, `echo`, `pci`,
+`about`), and clearly reports x86-only commands as unavailable until their ARM
+counterparts are ported. Both images are verified together with:
+
+```sh
+make arch-parity-check   # builds + boots both arches and runs x86 GUI regressions
+```
+
+`ARCH` is passed to the compiler as `CODEOS_ARCH`, so boot banners, `version`/
+`ver` and UI titles stay in sync with the root `version` file on either target.
 
 ### Run in QEMU
 

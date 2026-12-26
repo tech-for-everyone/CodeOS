@@ -21,6 +21,7 @@
 #include "rpi.h"
 #include "../kernel/types.h"
 #include "../kernel/kprintf.h"
+#include "../kernel/version.h"
 
 extern uint8_t _kernel_start[];
 extern uint8_t _kernel_end[];
@@ -35,7 +36,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
 
     kprintf("\n");
     kprintf("==================================\n");
-    kprintf("  CodeOS 1.0 - ARM64\n");
+    kprintf("  %s\n", CODEOS_IDENTITY);
     kprintf("==================================\n\n");
 
     kprintf("Kernel image: 0x%016lx - 0x%016lx (%lu KB)\n",

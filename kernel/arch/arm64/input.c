@@ -309,6 +309,19 @@ static int vio_init(vio_input_t *d, uint64_t base) {
     return 1;
 }
 
+/* Linux evdev keycode → ASCII for the virtio-keyboard (set 1/2 printable
+ * range).  Previously only digits were mapped, so the ARM64 shell could not
+ * type its own commands from a real/unix-keyboard; only the PL011 serial
+ * fallback accepted letters. */
+static const char g_evdev_ascii[58] = {
+    [2]='1', [3]='2', [4]='3', [5]='4', [6]='5', [7]='6', [8]='7', [9]='8',
+    [10]='9', [11]='0', [12]='-', [13]='=', [26]='[', [27]=']',
+    [30]='a', [31]='s', [32]='d', [33]='f', [34]='g', [35]='h', [36]='j',
+    [37]='k', [38]='l', [39]=';', [40]='\'', [41]='`', [43]='\\',
+    [44]='z', [45]='x', [46]='c', [47]='v', [48]='b', [49]='n', [50]='m',
+    [51]=',', [52]='.', [53]='/', [57]=' '
+};
+
 static void vio_push_key(uint16_t code, uint32_t value, int is_pointer) {
     if (!value) return;                 /* key-up ignored */
     if (is_pointer) return;
@@ -322,16 +335,10 @@ static void vio_push_key(uint16_t code, uint32_t value, int is_pointer) {
     case 108: e.key = IN_KEY_DOWN;  break;
     case 105: e.key = IN_KEY_LEFT;  break;
     case 106: e.key = IN_KEY_RIGHT; break;
-    case 11:  e.key = '0'; break;
-    case 12:  e.key = '-'; break;
-    case 13:  e.key = '='; break;
-    case 52:  e.key = '.'; break;
-    case 53:  e.key = '/'; break;
-    case 55:  e.key = '*'; break;
-    case 78:  e.key = '+'; break;
+    case 55: e.key = '*'; break;
+    case 78: e.key = '+'; break;
     default:
-        if (code >= 2 && code <= 10) e.key = '1' + (code - 2);
-        else return;
+        if (code < sizeof(g_evdev_ascii)) e.key = g_evdev_ascii[code];
         break;
     }
     if (e.key) q_push(&e);

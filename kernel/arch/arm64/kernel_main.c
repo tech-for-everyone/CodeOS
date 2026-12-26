@@ -16,6 +16,7 @@
 #include "rpi.h"
 #include "../kernel/types.h"
 #include "../kernel/kprintf.h"
+#include "../kernel/version.h"
 
 extern uint8_t _kernel_start[];
 extern uint8_t _kernel_end[];
@@ -30,9 +31,9 @@ void kernel_main(uint32_t magic __attribute__((unused)),
     platform_log();
 
     kprintf("\n");
-    kprintf("==================================\n");
-    kprintf("  Zircon 1.0 - ARM64 Mobile OS\n");
-    kprintf("==================================\n");
+    kprintf("============================================\n");
+    kprintf("  %s / Zircon UI\n", CODEOS_IDENTITY);
+    kprintf("============================================\n");
     kprintf("\n");
 
     kprintf("Kernel image: 0x%016lx - 0x%016lx (%lu KB)\n",

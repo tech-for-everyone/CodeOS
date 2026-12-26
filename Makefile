@@ -47,7 +47,7 @@ NETBEAM_KEY_PASSWORD ?=
 .PHONY: gtk6-all gtk6-gtk4 gtk6-gtk4-check
 .PHONY: bas bas-check bas-target-check swift-check vsnprintf-check device-check hid-parser-check xhci-trb-check rtl8139-rx-check rtl8169-desc-check move-on-check apk-parser-check openweb-check nvidia-check
 .PHONY: ace-check ace-boot-check ace-wm-check ace-qt-check
-.PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check codeos-check
+.PHONY: driver-check python-check rust-fallback-check rust-target-check compositor-check cmatrix cmatrix-swift linker-check codeos-check arch-parity-check
 
 all: kernel
 	$(MAKE) iso
@@ -427,6 +427,10 @@ compositor-check:
 	@python3 kernel/scripts/compositor_check.py
 	@python3 kernel/scripts/compositor_check.py --negative
 	@printf "$(GREEN)Compositor wiring checks passed$(RESET)\n"
+
+# Unified identity + boot + regression check across x86_64 and arm64.
+arch-parity-check:
+	@python3 kernel/scripts/arch_parity_check.py
 
 apk-parser-check:
 	@printf "$(CYAN)$(BOLD)==> Checking the APK parser...$(RESET)\n"

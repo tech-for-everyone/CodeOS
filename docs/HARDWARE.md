@@ -1,7 +1,11 @@
 # Hardware Support Matrix
 
-CodeOS has two very different kernel targets. This document describes what
-each one actually drives, based on the sources in `kernel/`.
+CodeOS is one OS with two kernel targets: the full `x86_64` build and the
+staged `arm64` port. Both share the root `version` release identity
+(`kernel/kernel/version.h`), the common shell command contract
+(`kernel/kernel/shell_contract.h`) and the unified verification command
+`make arch-parity-check`. This document describes what each target actually
+drives, based on the sources in `kernel/`.
 
 ## 1. x86_64 (full kernel)
 
@@ -104,6 +108,29 @@ building it does not overwrite either `virt` image.
 | Userspace | **Absent** | No ARM64 `crt0`, syscall wrappers or linker script; `USER_ELF` is empty |
 | Filesystem / network | **Absent** | No ext2, initramfs, virtio-net or TCP/IP in the ARM64 image |
 | Syscalls | Stub | `syscall_handler()` returns `-ENOSYS` for every listed call |
+
+### ARM64 parity roadmap
+
+The ARM64 port is built from the same release and speaks the same common shell
+vocabulary, but the x86-only subsystems are deliberately kept out of its link.
+Parity proceeds in stages, each with a bootable checkpoint:
+
+1. **Platform core** — DTB/ACPI abstraction, GIC and generic-timer interrupts,
+   exception/syscall entry and return, SMP-safe atomics, interrupt-driven input
+   (keep polling as a fallback).
+2. **Common userspace ABI** — architecture-neutral syscall definitions, ARM64
+   trap frame and context switch, VM/page allocator contracts, `crt0` and
+   userspace linker startup, then a minimal ARM64 userspace process/init.
+3. **Storage and filesystem** — virtio-blk/SD drivers with DMA/cache barriers,
+   ext2/CodeFS/VFS integration, initramfs generation and shared file APIs.
+4. **Networking** — portable virtio-net discovery, endian-safe DMA descriptors,
+   then the existing IP/TCP/DNS/HTTP layers behind the common network interface.
+5. **Desktop parity** — generic framebuffer/scanout and HID/USB input, a shared
+   window/compositor ABI, and the HyperDE/Snow pieces that can be ported without
+   linking x86-only code. The x86 boot, ACE, compositor and Snow GUI checks stay
+   as regression gates at every stage.
+6. **Hardware hardening** — Raspberry Pi and laptop DTB profiles, clocks/power,
+   display drivers beyond ramfb, installable images and CI for both QEMU targets.
 
 ### Raspberry Pi support
 

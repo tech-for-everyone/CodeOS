@@ -15,8 +15,10 @@
 #include "pci.h"
 #include "rtc.h"
 #include "../kernel/kprintf.h"
+#include "../kernel/shell_contract.h"
 #include "../kernel/string.h"
 #include "../kernel/types.h"
+#include "../kernel/version.h"
 
 #define BAR_H    40
 #define SIDE_W   220
@@ -54,24 +56,34 @@ static void ui_log(const char *s) {
 /* ── commands ─────────────────────────────────────────────────────────── */
 
 static void cmd_help(void) {
-    ui_log("Commands:");
-    ui_log("  help     show this list");
-    ui_log("  ver      CodeOS version and target");
-    ui_log("  date     ARM generic timer uptime");
+    ui_log("Common commands (shared vocabulary with x86_64):");
+    ui_log("  help / ver / version  show commands / CodeOS identity");
+    ui_log("  date / uptime         ARM generic timer uptime");
+    ui_log("  info / arch           target capabilities and architecture");
+    ui_log("  clear / echo <text>   clear log / print text");
+    ui_log("ARM64 staged-port commands:");
     ui_log("  pci      list discovered PCIe devices on COM1");
     ui_log("  about    about this ARM64 port");
-    ui_log("  clear    clear the shell log");
-    ui_log("  echo <text>  print text");
 }
 
 static void cmd_ver(void) {
-    ui_log("CodeOS 1.0 - ARM64 (QEMU virt early port)");
+    ui_log(CODEOS_IDENTITY);
 }
 
 static void cmd_date(void) {
     char b[LOG_COLS];
     snprintf(b, sizeof(b), "uptime: %u s", (unsigned)rtc_read_wallclock());
     ui_log(b);
+}
+
+static void cmd_info(void) {
+    ui_log("target: arm64 (QEMU virt early port)");
+    ui_log("HAL: PL011, generic timer, fw_cfg, ramfb, PCIe ECAM, virtio input");
+    ui_log("missing: GIC, userspace ABI, filesystem, network, desktop");
+}
+
+static void cmd_arch(void) {
+    ui_log("arch: " CODEOS_ARCH);
 }
 
 static void cmd_pci(void) {
@@ -83,11 +95,26 @@ static void cmd_pci(void) {
 }
 
 static void cmd_about(void) {
+    ui_log(CODEOS_IDENTITY);
     ui_log("CodeOS ARM64 is the early laptop-oriented port.");
     ui_log("Today: PL011, generic timer, fw_cfg, ramfb, PCIe ECAM,");
     ui_log("polled virtio-tablet/keyboard and this shell.");
     ui_log("Still needed for real laptops: GIC, FDT discovery,");
     ui_log("userspace ABI, filesystem and a full desktop stack.");
+}
+
+/* Commands that exist on the full x86_64 kernel but are not linked here yet. */
+static const char *g_staged_only[] = {
+    "ls", "cat", "cd", "pwd", "mkdir", "rm", "cp", "mv", "ed", "nano",
+    "mem", "cpu", "free", "uname", "whoami", "hostname", "ps", "kill",
+    "reboot", "shutdown", "fetch", "ow", "ping", "desktop", "su", "login",
+    "timer", "devices", "sysinfo", "stats", 0
+};
+
+static int is_staged_only(const char *line) {
+    for (int i = 0; g_staged_only[i]; i++)
+        if (!strcmp(line, g_staged_only[i])) return 1;
+    return 0;
 }
 
 static void run_command(void) {
@@ -100,13 +127,19 @@ static void run_command(void) {
     if (!line[0]) return;
     ui_log(line);
 
-    if (!strcmp(line, "help"))        cmd_help();
-    else if (!strcmp(line, "ver"))    cmd_ver();
-    else if (!strcmp(line, "date"))   cmd_date();
-    else if (!strcmp(line, "pci"))    cmd_pci();
-    else if (!strcmp(line, "about"))  cmd_about();
-    else if (!strcmp(line, "clear")) { g_rows = 0; g_dirty = 1; }
-    else if (!strncmp(line, "echo ", 5)) ui_log(line + 5);
+    if (!strcmp(line, CODEOS_CMD_HELP))         cmd_help();
+    else if (!strcmp(line, CODEOS_CMD_VER) ||
+             !strcmp(line, CODEOS_CMD_VERSION)) cmd_ver();
+    else if (!strcmp(line, CODEOS_CMD_DATE) ||
+             !strcmp(line, CODEOS_CMD_UPTIME))  cmd_date();
+    else if (!strcmp(line, CODEOS_CMD_INFO))    cmd_info();
+    else if (!strcmp(line, CODEOS_CMD_ARCH))    cmd_arch();
+    else if (!strcmp(line, CODEOS_CMD_PCI))     cmd_pci();
+    else if (!strcmp(line, CODEOS_CMD_ABOUT))   cmd_about();
+    else if (!strcmp(line, CODEOS_CMD_CLEAR)) { g_rows = 0; g_dirty = 1; }
+    else if (!strncmp(line, CODEOS_CMD_ECHO " ", sizeof(CODEOS_CMD_ECHO " ") - 1))
+        ui_log(line + sizeof(CODEOS_CMD_ECHO " ") - 1);
+    else if (is_staged_only(line))              ui_log(CODEOS_STAGED_UNAVAILABLE);
     else ui_log("unknown command - type 'help'");
 }
 
@@ -122,7 +155,7 @@ static void render(void) {
     /* Title bar */
     fb_fillrect(0, 0, w, BAR_H, 0x111827);
     fb_fillrect(0, BAR_H, w, 2, 0x2563eb);
-    fb_drawstr_px(16, 12, "CodeOS 1.0 - ARM64", 0xe8eefc, 0x111827);
+    fb_drawstr_px(16, 12, CODEOS_IDENTITY, 0xe8eefc, 0x111827);
     char up[32];
     snprintf(up, sizeof(up), "up %u s", (unsigned)rtc_read_wallclock());
     fb_drawstr_px((int)(w - 120), 12, up, 0x9fb3d9, 0x111827);

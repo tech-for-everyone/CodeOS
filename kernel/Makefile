@@ -2,6 +2,19 @@
 ARCH ?= x86_64
 export ARCH
 
+# Canonical release identity, shared by the x86_64 and arm64 builds.
+# The root `version` file owns the version/build/codename; CODEOS_CODENAME
+# is already quoted there, so strip its quotes before quoting for C/C++.
+-include ../version
+CODEOS_VERSION ?= 1.5.0
+CODEOS_BUILD ?= 2
+CODEOS_CODENAME ?= "Andromeda"
+CODEOS_CODENAME_VALUE := $(patsubst "%",%,$(CODEOS_CODENAME))
+CODEOS_DEFINES = -DCODEOS_VERSION=\"$(CODEOS_VERSION)\" \
+                 -DCODEOS_BUILD=\"$(CODEOS_BUILD)\" \
+                 -DCODEOS_CODENAME=\"$(CODEOS_CODENAME_VALUE)\" \
+                 -DCODEOS_ARCH=\"$(ARCH)\"
+
 # Rust tools: prefer whatever is on PATH (a rustup proxy, a system cargo, or
 # an explicit `make RUSTC=... CARGO=...`), then fall back to the standard
 # rustup shim directory.  The old hard-coded 1.92.0-x86_64 toolchain path broke
@@ -48,7 +61,7 @@ ifeq ($(ARCH),arm64)
     # ARM boot firmware (including QEMU's raspi stub) can enable strict
     # alignment checks; avoid clang's widened 16-byte stores to 8-aligned
     # struct fields instead of depending on SCTLR.A state at EL1/EL2.
-    CFLAGS = -ffreestanding -mcmodel=large -mno-unaligned-access -fno-stack-protector -fno-PIC -D__socklen_t=int -nostdlib -nostartfiles -nodefaultlibs -Wall -Wextra -O2 -g -MMD -MP -I. -I./kernel -I./drivers -I../include -Iarch/arm64
+    CFLAGS = -ffreestanding -mcmodel=large -mno-unaligned-access -fno-stack-protector -fno-PIC -D__socklen_t=int -nostdlib -nostartfiles -nodefaultlibs -Wall -Wextra -O2 -g -MMD -MP -I. -I./kernel -I./drivers -I../include -Iarch/arm64 $(CODEOS_DEFINES)
     CXXFLAGS = $(CFLAGS) -std=gnu++20 -fno-exceptions -fno-rtti -fno-use-cxa-atexit
     LDFLAGS = -nostdlib -z max-page-size=0x1000
 
@@ -204,7 +217,7 @@ else
               -I. -I./kernel -I./kernel/security -I./drivers -I../include -Iarch/x86_64 \
               -I$(QT6_PANELS_DIR) \
               -DLV_CONF_INCLUDE_SIMPLE -I./lvgl -isystem ./lvgl/shim \
-              -I$(QT6_PANELS_DIR)/../pkgs/core/panels/src $(PKG_INCLUDES) -I$(QT_BACKEND_DIR) -I$(QT6_PANELS_DIR) $(OPENWEB_INCLUDES) $(OPENSSL_CFLAGS)
+              -I$(QT6_PANELS_DIR)/../pkgs/core/panels/src $(PKG_INCLUDES) -I$(QT_BACKEND_DIR) -I$(QT6_PANELS_DIR) $(OPENWEB_INCLUDES) $(OPENSSL_CFLAGS) $(CODEOS_DEFINES)
     # Match what GCC 16 produced here: C23 for C, (GNU) C++20 for C++.  Clang's
     # defaults are older (gnu17 / gnu++17) and would otherwise build the same
     # sources with different semantics.  CFLAGS carries no -std; only CXXFLAGS
@@ -220,7 +233,7 @@ else
     LDFLAGS = -nostdlib -z max-page-size=0x1000 -z noexecstack -no-pie --gc-sections
     USER_CFLAGS = -ffreestanding -mno-red-zone -mno-mmx -mno-sse -mno-sse2 \
                   -nostdlib -nostartfiles -fno-stack-protector -fno-PIC \
-                  -Wall -Wextra -O3 -g -I./userspace/include
+                  -Wall -Wextra -O3 -g -I./userspace/include $(CODEOS_DEFINES)
     USER_LDFLAGS = -nostdlib -z max-page-size=0x1000 -z noexecstack
 
     # Kernel infrastructure (stays in kernel/)
@@ -582,7 +595,7 @@ ifneq ($(filter $(RUST_FALLBACK_OBJ),$(RUST_LINK)),)
 endif
 
 .PHONY: all clean check run run-qemu iso arm64 arm64-rpi arm64-rpi-run arm64-rpi4-run rpi-dtb arm64-run arm64-run-nographic arm64-run-display arm64-run-input sign-efi signed-iso run-sb sb-vars install-image install install-device run-installed
-.PHONY: codec-check codec-fuzz-check apk-parser-check ncvm-check jengine-check cursor-check rust-target-check pmm-check rpi-check
+.PHONY: codec-check codec-fuzz-check apk-parser-check ncvm-check jengine-check cursor-check rust-target-check pmm-check rpi-check arch-parity-check
 
 all: $(USER_ELF) $(TARGET) $(FLAT_BIN)
 
@@ -672,6 +685,10 @@ jengine-check:
 # blend at the hotspot the file declares. Needs QEMU and a built ISO.
 cursor-check:
 	@python3 scripts/cursor_check.py
+
+# Unified x86_64 + arm64 build/boot/identity check (needs both QEMU emulators).
+arch-parity-check:
+	@python3 scripts/arch_parity_check.py
 
 arm64:
 	$(MAKE) ARCH=arm64 all

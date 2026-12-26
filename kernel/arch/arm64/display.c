@@ -14,6 +14,7 @@
 #include "rpi.h"
 #include "mmu.h"
 #include "../kernel/string.h"
+#include "../kernel/version.h"
 #include "kprintf.h"
 
 /* QEMU ramfb constants (the Pi uses the VideoCore mailbox instead). */
@@ -217,7 +218,7 @@ static void draw_status_bar(uint32_t clock, const char *title) {
     fb_fillrect(0, 0, SCREEN_W, 36, 0x0f1522);
     fb_fillrect(0, 36, SCREEN_W, 2, 0x2a3a5c);
 
-    fb_drawstr_px(16, 10, title ? title : "CodeOS 1.0", 0xdfe6f2, 0x0f1522);
+    fb_drawstr_px(16, 10, title ? title : CODEOS_IDENTITY, 0xdfe6f2, 0x0f1522);
 
     /* network bars */
     for (int i = 0; i < 4; i++) {
@@ -304,13 +305,13 @@ void display_home_screen(void) {
     fb_clear();
     draw_wallpaper();
     draw_app_grid();
-    draw_status_bar(rtc_read_wallclock(), "CodeOS 1.0");
+    draw_status_bar(rtc_read_wallclock(), CODEOS_IDENTITY);
     fb_cursor_hide();
 }
 
 void display_update_clock(void) {
     if (!fb_getwidth()) return;
-    draw_status_bar(rtc_read_wallclock(), "CodeOS 1.0");
+    draw_status_bar(rtc_read_wallclock(), CODEOS_IDENTITY);
 }
 
 /* ────────────────────────────────────────────────────────────────────────
