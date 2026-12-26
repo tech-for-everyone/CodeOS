@@ -1,5 +1,5 @@
 # CodeOS AGENTS.md
-
+# CodeOS rule: no fake implementations, no broken builds, no pretending.
 Guidance for humans and coding agents working on this tree.
 
 ## Goals

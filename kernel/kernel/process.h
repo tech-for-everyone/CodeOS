@@ -38,6 +38,8 @@ typedef enum {
 #define PROC_BRK_BASE  0x60000000UL
 #define PROC_BRK_MAX   0x70000000UL
 #define PROC_MMAP_BASE 0x7F00000000ULL
+#define PROC_CWD_MAX   256
+#define PROC_USER_MAX  32
 
 /**
  * enum proc_state - Process lifecycle states.
@@ -185,6 +187,11 @@ typedef struct process {
     /* UID/GID (for user namespace) */
     int uid, gid;
     int euid, egid;
+
+    /* VFS namespace state.  A fork inherits the process cwd and identity;
+     * exec keeps them, as POSIX expects. */
+    char cwd[PROC_CWD_MAX];
+    char username[PROC_USER_MAX];
 
     /* security level (0=container, 1=os, 2=user, 3=kernel).
      * A task may only interfere with tasks at a *lower* level. */

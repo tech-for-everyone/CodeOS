@@ -10,6 +10,7 @@
 #include "fs.h"
 #include "ext2.h"
 #include "syscall.h"
+#include "vfs.h"
 
 process_t proc_table[PROC_MAX];
 process_t *current_process;
@@ -66,6 +67,14 @@ int proc_create(const char *name, uint64_t entry, uint64_t stack_top,
     p->mmap_base = PROC_MMAP_BASE;
     p->level     = level;
     strncpy_safe(p->name, name ? name : "(unnamed)", PROC_NAME_MAX);
+    if (current_process && current_process->cwd[0])
+        strncpy_safe(p->cwd, current_process->cwd, sizeof(p->cwd));
+    else
+        strncpy_safe(p->cwd, "/", sizeof(p->cwd));
+    if (current_process && current_process->username[0])
+        strncpy_safe(p->username, current_process->username, sizeof(p->username));
+    else
+        strncpy_safe(p->username, vfs_default_user(), sizeof(p->username));
     setup_fds(p);
 
     if (!current_process)
@@ -363,6 +372,10 @@ uint64_t proc_exec(uint64_t entry, uint64_t stack_top, int argc, char **argv, ch
  * which works on the *current* process -- and this runs for a process that
  * is on its way out. */
 static void close_process_fds(process_t *p) {
+    /* VFS descriptors are owned by PID independently of the legacy process
+     * fd table.  Close them before releasing the legacy descriptors so a
+     * dying process cannot leak mount references. */
+    vfs_close_for_pid(p->pid);
     for (int i = 0; i < PROC_FD_MAX; i++) {
         if (!p->fds[i].used) continue;
         proc_fd_t fd = p->fds[i];

@@ -44,12 +44,16 @@ void fs_init(void) {
     nodes[root].parent = root;
     cwd_path[0] = '/';
     cwd_path[1] = 0;
-    /* Single-user starter tree for the root account.  Keep it in the same
-     * VFS namespace as installed user homes so `ed root` and `ed ~` work
-     * consistently on a fresh boot. */
+    /* Virtual root namespace.  These directories are part of the CodeOS VFS
+     * contract, not dependent on whether a persistent ext2 volume exists. */
     fs_mkdir("/root");
+    fs_mkdir("/root/configs");
     fs_mkdir("/root/home");
     fs_mkdir("/root/home/root");
+    fs_mkdir("/root/home/liveuser");
+    fs_mkdir("/root/sys");
+    fs_mkdir("/boot");
+    fs_mkdir("/tmp");
 }
 
 /* Make a path absolute and normal.

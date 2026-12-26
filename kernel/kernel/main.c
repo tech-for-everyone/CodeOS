@@ -768,6 +768,7 @@ void kernel_main(uint32_t magic __attribute__((unused)),
     }
 
     fs_init();
+    (void)vfs_selftest();
     initramfs_populate();
     rootfs_seed_android_stock();
     /* The GSP container lives on the mounted volume, so it can only be
@@ -950,7 +951,9 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         auth_init();
     }
     int gdm_session = 0; /* SESSION_HYPERDE_WAYLAND */
-    char gdm_user[32] = "root";
+    /* Headless/live sessions use the live image identity.  A graphical login
+     * below replaces it with the account selected by the greeter. */
+    char gdm_user[32] = "liveuser";
     if (has_fb) {
         extern void gdm_show(int timeout_ms);
         extern int g_gdm_selected_session;
@@ -962,6 +965,9 @@ void kernel_main(uint32_t magic __attribute__((unused)),
         /* Ensure cursor is visible after greeter hands off to desktop/shell. */
         fb_cursor_show();
     }
+    /* Publish the selected identity to the VFS before launching userspace so
+     * /root/home/$USER and ~ resolve consistently for every client. */
+    (void)vfs_set_active_user(gdm_user);
 
     /* ─────────────────────────────────────────────────────────────────
      *  LAUNCH: Zircon userspace (zircon.init=), Qt6 liquid-glass

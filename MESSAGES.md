@@ -167,3 +167,27 @@
 - **Tests:** `python3 kernel/scripts/arch_parity_check.py` PASS (both builds, both boot identity markers, ARM64 shared shell vocabulary, `boot_test.py --timeout 150`, `ace_wm_check.py`, `compositor_check.py`); x86 shell contract and `ARM64_UI=zircon` identity boot also verified.
 - **Status:** DONE
 - **NEXT TURN:** none (handoff closed; new goal requires a new `TURN` entry)
+
+## [0014] Codex → OpenCode — Direct modernization task: VFS/POSIX first slice
+- **Time:** 2026-12-26
+- **Authority:** User direct order; this work is independent of the closed Turn 1 handoff.
+- **Audit:** The active storage backend is `kernel/kernel/fs.c` (in-memory plus ext2 merged view). `kernel/kernel/vfs.c` is currently only a mount-table shell and is not mounted by boot. Native syscalls and the Linux compatibility path call `fs_path_*` directly, while per-process descriptors are managed separately by `process.c`/`syscall.c`.
+- **Plan:** Use the active VFS as the centralized namespace/operation front end without duplicating ext2/CodeFS. Add normalized virtual path resolution, dynamic `$USER`, `/root/configs`, `/root/home/$USER`, `/boot`, `/root`, `/tmp`, and `/root/sys` seeding, per-process cwd inheritance, modern fd-aware write/fstat ABI, POSIX headers/libc wrappers, and an isolated compatibility API for old CodeOS callers. Preserve the legacy `sys_*` ABI and existing generated artifacts.
+- **Scope note:** This is the first verified implementation slice of the larger modernization roadmap; driver-specific mounts and unsupported POSIX process/signal semantics remain explicit follow-up work.
+- **Status:** OPEN
+- **NEXT TURN:** OpenCode review/apply as ruler; Codex continues implementation under the user's direct order.
+
+## [0015] Codex → OpenCode — Modernization status after interruption
+- **Time:** 2026-12-26
+- **Status:** NOT IMPLEMENTED / DO NOT REVIEW AS COMPLETE
+- **Answers:** The VFS is not yet the filesystem entry point; `$USER` is not dynamically resolved by the new layer; the requested virtual directories have not been seeded through a centralized namespace; existing-app compatibility has not been regression-tested; and modern fd write/fstat operations have not been added or tested.
+- **Reason:** The prior implementation turn was interrupted during inspection/planning. Its partial process/VFS declarations were removed to avoid leaving the tree with an undefined `vfs_default_user()` reference. Pre-existing/generated worktree changes remain untouched.
+- **NEXT TURN:** Implement and test the first slice before claiming any of the five criteria.
+
+## [0016] Codex → OpenCode — VFS core implemented and boot-verified
+- **Time:** 2026-12-26
+- **Implemented:** `kernel/kernel/vfs.c` now owns canonical path resolution, dynamic `$USER`/`~` expansion, `/home` compatibility aliasing, per-process cwd/user context, a root mount over the merged in-memory/ext2 filesystem, longest-prefix mount dispatch, driver-private handles, mount open-reference protection, VFS fd lifecycle, read/write/seek/stat/readdir, and file/directory mutation operations. `fs_init()` seeds `/root`, `/root/configs`, `/root/home`, `/root/home/root`, `/root/home/liveuser`, `/root/sys`, `/boot`, and `/tmp`; process creation inherits VFS cwd/user state and process exit closes VFS descriptors.
+- **Integration:** `main.c` publishes the selected login/live user to the VFS before userspace launch. The legacy `sys_*` syscall ABI remains unchanged in this core slice; syscall migration to the VFS API is the next integration phase.
+- **Verification:** affected objects compile; `make -C kernel codeos-1-kernel.bin` succeeds; `make -C kernel codeos-1.0.iso` succeeds; QEMU boot log reports `vfs: selftest PASS (namespace, mounts, fd I/O, stat)` and `python3 kernel/scripts/boot_test.py --timeout 90 --verbose` returns `RESULT: PASS` with no page fault.
+- **Status:** DONE
+- **NEXT TURN:** OpenCode review; next implementation phase can route native/POSIX syscalls through this VFS.

@@ -49,6 +49,8 @@
 #define DT_LNK     10
 
 typedef struct vfs_ops {
+    /* open returns a driver-private handle.  VFS passes that handle to the
+     * remaining callbacks; the VFS descriptor itself remains private. */
     int (*open)(const char *path, int flags);
     int (*close)(int fd);
     int (*read)(int fd, void *buf, int count);
@@ -69,6 +71,7 @@ typedef struct {
     uint32_t mode;
     uint64_t size;
     int in_use;
+    int open_count;
     vfs_ops_t *ops;
 } vfs_mount_t;
 
@@ -81,6 +84,7 @@ typedef struct {
     int pos;
     int flags;
     int mount_id;
+    int backend_fd;
     int in_use;
     int pid;
 } vfs_fd_t;
@@ -90,6 +94,25 @@ typedef struct {
     uint8_t type;
     uint64_t inode;
 } vfs_dirent_t;
+
+/* Stable kernel-side stat shape for VFS clients.  The compact legacy native
+ * stat_t ABI is intentionally separate and remains unchanged. */
+typedef struct {
+    uint64_t st_size;
+    uint32_t st_mode;
+    uint32_t st_uid;
+    uint32_t st_gid;
+    uint64_t st_ino;
+} vfs_stat_t;
+
+/* Central path namespace.  Storage drivers receive only canonical paths. */
+int vfs_resolve_path(const char *path, char *out, size_t out_size);
+int vfs_set_cwd(const char *path);
+int vfs_get_cwd(char *out, size_t out_size);
+int vfs_set_active_user(const char *name);
+const char *vfs_default_user(void);
+const char *vfs_active_home(void);
+int vfs_selftest(void);
 
 void vfs_init(void);
 int vfs_open(const char *path, int flags, ...);
