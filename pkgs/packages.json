@@ -1749,7 +1749,7 @@
       "provides": [
         "wayland"
       ],
-      "note": "Wayland protocol definitions for the opt-in HyperDE backend. X11 remains the clean-install default; enable backend = wayland in userspace/hyperde/conf.lua when the Wayland path is intended.",
+      "note": "Wayland protocol definitions for the opt-in HyperDE backend. X11 remains the clean-install default; enable backend = wayland in pkgs/extra/hyperde/userspace/conf.lua when the Wayland path is intended.",
       "group": "ccp",
       "path": "ccp/wayland-protocol",
       "descriptor": "ccp/wayland-protocol/manifest.json",

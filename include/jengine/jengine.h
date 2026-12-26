@@ -17,11 +17,17 @@ typedef struct {
 #define JENGINE_ERROR     5
 
 /* Script execution can be kept native or delegated to a browser runtime.
- * Gecko is intentionally an opt-in backend: selecting it without registering
- * a bridge returns JENGINE_BACKEND_UNAVAILABLE instead of silently executing
- * browser code in the tiny kernel evaluator. */
-#define JENGINE_BACKEND_NATIVE 0
-#define JENGINE_BACKEND_GECKO  1
+ *
+ * Jengine is CodeOS's JavaScript engine layer. The native backend is the
+ * tiny freestanding evaluator used in-kernel; the Blink/Chromium backend
+ * delegates to a Chromium/Blink+V8 host (like Helium/other Chromium forks do)
+ * through a registered bridge. Selecting it without a bridge returns
+ * JENGINE_BACKEND_UNAVAILABLE instead of silently executing browser code in
+ * the tiny kernel evaluator. */
+#define JENGINE_BACKEND_NATIVE    0
+#define JENGINE_BACKEND_BLINK     1
+#define JENGINE_BACKEND_CHROMIUM  1
+#define JENGINE_BACKEND_GECKO     1 /* legacy alias */
 #define JENGINE_BACKEND_UNAVAILABLE (-2)
 
 typedef int (*jengine_host_eval_fn)(void *user_data, const char *source,

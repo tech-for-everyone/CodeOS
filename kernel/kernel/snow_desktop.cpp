@@ -9,6 +9,7 @@
  * The session owns the framebuffer while it runs and returns to the console
  * on Esc/q, exactly like the previous implementation.
  */
+extern "C" {
 #include "snow_desktop.h"
 
 extern "C" {
@@ -19,6 +20,32 @@ extern "C" {
 #include "kprintf.h"
 #include "string.h"
 #include "version.h"
+<<<<<<< HEAD
+=======
+
+extern uint64_t timer_get_milliseconds(void);
+extern void timer_sleep_ms(uint64_t ms);
+extern void fb_cursor_hide(void);
+extern void fb_cursor_show(void);
+extern void fb_cursor_move(int x, int y);
+extern void fb_cursor_render(void);
+extern void fb_cursor_init(void);
+}
+
+static void draw_wallpaper(uint32_t *buf, int stride, pm_rect_t clip, int w, int h) {
+    /* simple vertical gradient sky */
+    for (int y = 0; y < h; y++) {
+        uint8_t r = (uint8_t)(106 + (213 - 106) * y / (h > 1 ? h : 1));
+        uint8_t g = (uint8_t)(175 + (231 - 175) * y / (h > 1 ? h : 1));
+        uint8_t b = (uint8_t)(223 + (245 - 223) * y / (h > 1 ? h : 1));
+        uint32_t col = ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+        pm_composite_rect(buf, stride, clip, 0, y, w, 1, col);
+    }
+    /* horizon/ground bands */
+    pm_composite_rect(buf, stride, clip, 0, h * 55 / 100, w, h * 10 / 100, 0x008FBF9A);
+    pm_composite_rect(buf, stride, clip, 0, h * 65 / 100, w, h * 35 / 100, 0x00123024);
+    pm_composite_rect(buf, stride, clip, 0, h * 78 / 100, w, h * 22 / 100, 0x00F4F7FB);
+>>>>>>> a54296e57e27c5f0abab31ebae8ffa19068c42fc
 }
 
 #include "hyperde/hyperde_internal.hpp"

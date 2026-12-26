@@ -39,13 +39,6 @@ works — not a bajillion distros, one approachable system.
 - [Usability roadmap](docs/ROADMAP.md) — staged plan for OpenWeb, Antartica,
   AMD desktop hardware and the named ARM devices
 
-## Roadmap
-1. Make NetBeam for every OS
-2. Make it as usable as Linux
-3. Add optional AI inside the OS (not paid)
-4. Make DevStore more usable
-5. Improve Zircon
-6. Make NCVM based on QEMU's latest release
 
 ### Quick start (the easy path)
 
@@ -185,9 +178,20 @@ fetch fetch <package>
 fetch upgrade
 ```
 
-Installed state is stored in `/.pkg/db`; repository configuration and metadata
-are cached under `/.pkg` so package listings and dependency checks survive a
-reboot.
+Installed state is stored in `/.pkg/db`. Repository configuration lives in the
+OS config tree at `/configs/os/fetch.conf`; additional repos can be added there
+without losing the built-in ones:
+
+```conf
+repo = myrepo https://example.com/codeos/packages enabled
+```
+
+`/configs` is the root for all config directories and `/configs/os` holds the
+OS-owned configs; other packages use their own subdirectories. After editing
+the file by hand, run `fetch repo reload` (the `fetch repo add/remove/enable/
+disable` commands also persist to this file). Cached package metadata remains
+under `/.pkg` so listings and dependency checks survive a reboot. The legacy
+`/.pkg/repos.index` file is still written for older tools.
 
 ### OpenWeb
 

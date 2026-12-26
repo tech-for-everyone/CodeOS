@@ -303,7 +303,7 @@ endif
 OPENSSL_LIBDIR ?= ../pkgs/core/openssl/lib
 OPENSSL_LIBS := $(wildcard $(OPENSSL_LIBDIR)/libcrypto.a $(OPENSSL_LIBDIR)/libssl.a)
 ifneq ($(strip $(OPENSSL_LIBS)),)
-    OPENSSL_CFLAGS = -DHTTPS_USE_OPENSSL=1
+    OPENSSL_CFLAGS = -DHTTPS_USE_OPENSSL=1 -DMBEDTLS_NO_UDBL_DIVISION
     OPENSSL_LDLIBS = $(OPENSSL_LIBS)
 else
     OPENSSL_CFLAGS =
@@ -606,6 +606,12 @@ endif
 endif
 	@echo "Build environment OK ($(CC), $(CXX), $(LD))"
 	@$(MAKE) pmm-check
+	@$(MAKE) fetch-conf-check
+
+# Host-side check for /configs/os/fetch.conf: compiles the real pkg.c against
+# a stubbed filesystem, then exercises add/enable/manual-edit/reload/legacy.
+fetch-conf-check:
+	@python3 scripts/fetch_conf_check.py
 
 # Host-side allocator/scheduler checks.  The harness includes the real
 # kernel/pmm.c and runs it against a stubbed kernel environment, then does a
@@ -826,7 +832,7 @@ kernel/embed_kernel.S: $(STAGE1_TARGET)
 	python3 scripts/gen_embed.py $< $@
 
 kernel/embed_kernel.o: kernel/embed_kernel.S
-	$(AS) -g -c -o $@ $<
+	$(AS) $(X86_TARGET) -g -c -o $@ $<
 
 kernel/embed_limine.o: bootloader/limine-bios.sys
 	$(LD_BINARY) -r -b binary -o $@ $<
@@ -873,15 +879,16 @@ LIVE_DISK_IMG = disk.img
 # and the legacy image silently inherited this one. Separate names, separate sizes.
 LIVE_DISK_SIZE_M ?= 128
 
-$(LIVE_DISK_IMG): $(USER_ELF) $(wildcard userspace/ld-codeos) $(wildcard disk/scripts/*.script) $(wildcard disk/etc/*) $(shell find disk/usr -type f 2>/dev/null) $(CDP_BRIDGE_BIN)
+$(LIVE_DISK_IMG): $(USER_ELF) $(wildcard userspace/ld-codeos) $(wildcard disk/scripts/*.script) $(wildcard disk/etc/*) $(shell find disk/configs -type f 2>/dev/null) $(shell find disk/usr -type f 2>/dev/null) $(CDP_BRIDGE_BIN)
 	@echo "Creating pre-baked disk image ($(LIVE_DISK_SIZE_M) MB)..."
 	rm -f $(LIVE_DISK_IMG) fs.img
 	FS_TREE=$$(mktemp -d); \
-	mkdir -p $$FS_TREE/bin $$FS_TREE/lib $$FS_TREE/etc $$FS_TREE/root/root/home $$FS_TREE/scripts $$FS_TREE/usr/share/applications; \
+	mkdir -p $$FS_TREE/bin $$FS_TREE/lib $$FS_TREE/etc $$FS_TREE/configs/os $$FS_TREE/root/root/home $$FS_TREE/scripts $$FS_TREE/usr/share/applications; \
 	$(foreach prog,$(USER_PROGS),cp userspace/$(prog) $$FS_TREE/bin/$(prog) 2>/dev/null; ) \
 	cp userspace/ld-codeos $$FS_TREE/lib/ld-codeos.so 2>/dev/null || true; \
 	cp disk/scripts/*.script $$FS_TREE/scripts/ 2>/dev/null || true; \
 	cp disk/etc/* $$FS_TREE/etc/ 2>/dev/null || true; \
+	cp -r disk/configs/. $$FS_TREE/configs/ 2>/dev/null || true; \
 	cp -r disk/usr/. $$FS_TREE/usr/ 2>/dev/null || true; \
 	chmod -R 755 $$FS_TREE/bin $$FS_TREE/lib $$FS_TREE/scripts $$FS_TREE/etc $$FS_TREE/root; \
 	mke2fs -d $$FS_TREE -F -q fs.img $(LIVE_DISK_SIZE_M)M; \

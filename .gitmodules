@@ -1,3 +1,7 @@
 [submodule "Zircon"]
 	path = Zircon
 	url = https://github.com/tech-for-everyone/Zircon.git
+
+[submodule "kernel/include/third_party/nvdriver"]
+	path = kernel/include/third_party/nvdriver
+	url = https://github.com/NVIDIA/open-gpu-kernel-modules.git

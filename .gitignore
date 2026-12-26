@@ -52,3 +52,4 @@ disk.img
 
 # bas: the generated C for a .ba program (an intermediate of the cross build)
 kernel/userspace/*.ba.c
+third_party/chromium/

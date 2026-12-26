@@ -10,5 +10,5 @@
   "homepage": "https://wayland.freedesktop.org",
   "url": "https://gitlab.freedesktop.org/wayland/wayland-protocols",
   "source": "upstream",
-  "note": "Wayland protocol definitions for the opt-in HyperDE backend. X11 remains the clean-install default; enable backend = wayland in userspace/hyperde/conf.lua when the Wayland path is intended."
+  "note": "Wayland protocol definitions for the opt-in HyperDE backend. X11 remains the clean-install default; enable backend = wayland in pkgs/extra/hyperde/userspace/conf.lua when the Wayland path is intended."
 }
