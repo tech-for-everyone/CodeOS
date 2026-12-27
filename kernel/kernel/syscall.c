@@ -19,6 +19,8 @@
 #include "version.h"
 #include "process.h"
 #include "elf.h"
+#include "vfs.h"
+#include "compat.h"
 #include "shell.h"
 #include "android.h"
 #include "container.h"
@@ -288,6 +290,7 @@ typedef struct {
     int len;
     int pos;
     int flags;
+    int vfs_fd;
     int used;
     int refcount;
 } fd_desc_t;
@@ -304,6 +307,9 @@ void file_table_unref(int g) {
     if (g < 0 || g >= MAX_FDS) return;
     if (!fd_table[g].used) return;
     if (--fd_table[g].refcount > 0) return;
+    if (fd_table[g].vfs_fd >= 0)
+        vfs_close(fd_table[g].vfs_fd);
+    fd_table[g].vfs_fd = -1;
     fd_table[g].used = 0;
     fd_table[g].len = 0;
     fd_table[g].pos = 0;
@@ -333,6 +339,7 @@ static int fd_alloc(void) {
     fd_table[g].data[0] = 0;
     fd_table[g].len = 0;
     fd_table[g].refcount = 1;
+    fd_table[g].vfs_fd = -1;
     p->fds[fd].type = PROC_FD_FILE;
     p->fds[fd].file = g;
     p->fds[fd].pos = 0;
@@ -513,40 +520,25 @@ static int sys_open(const char *user_path, int flags) {
     if (copy_from_user(path, (uint64_t)user_path, FS_PATH_MAX - 1) < 0)
         return -1;
     path[FS_PATH_MAX - 1] = 0;
+    int vfs_fd = vfs_open(path, flags);
+    if (vfs_fd < 0) return -1;
     int fd = fd_alloc();
-    if (fd < 0) return -1;
+    if (fd < 0) {
+        vfs_close(vfs_fd);
+        return -1;
+    }
     fd_desc_t *d = fd_desc(fd);
-    if (!d) return -1;
+    if (!d) {
+        vfs_close(vfs_fd);
+        proc_fd_close(fd);
+        return -1;
+    }
     d->flags = flags;
+    d->vfs_fd = vfs_fd;
     strcpy(d->path, path);
-    /* The merged view: the mounted volume first, the in-memory base
-     * second.  The volume is the writable layer, so a file the user wrote
-     * shadows the image's copy of the same name. */
-    int n = fs_path_read(path, d->data, FS_CONTENT_MAX);
-    if (n < 0) {
-        if ((flags & O_CREAT) && fs_path_create(path) == 0) {
-            n = 0;
-        } else {
-            /* proc_fd_close() drops the description's reference and clears
-             * the descriptor.  Unref only here left a used descriptor
-             * pointing at a freed description, leaking an fd per failed
-             * open until the table was exhausted. */
-            proc_fd_close(fd);
-            return -1;
-        }
-    }
-    /* O_TRUNC empties the file at the open, not at the first write: a
-     * program that opens a file to truncate it and then writes nothing
-     * must leave an empty file behind. */
-    if ((flags & O_TRUNC) && (flags & (O_WRONLY | O_RDWR))) {
-        if (fs_path_write(path, "", 0) < 0) {
-            proc_fd_close(fd);
-            return -1;
-        }
-        n = 0;
-    }
-    d->len = n;
-    d->pos = (flags & O_APPEND) ? n : 0;
+    vfs_stat_t st;
+    d->len = vfs_fstat(vfs_fd, &st) == 0 ? (int)st.st_size : 0;
+    d->pos = (flags & O_APPEND) ? d->len : 0;
     return fd;
 }
 
@@ -556,33 +548,20 @@ static int64_t sys_write_file(int fd, uint64_t user_buf, int count) {
     if (!(d->flags & (O_WRONLY | O_RDWR))) return -1;
     if (count <= 0) return 0;
     if (count > FS_CONTENT_MAX) count = FS_CONTENT_MAX;
-    int wpos = (d->flags & O_APPEND) ? d->len : d->pos;
-    if (wpos < 0) wpos = 0;
-    int room = FS_CONTENT_MAX - wpos;
-    if (room <= 0) return 0;
-    if (count > room) count = room;
-    if (copy_from_user(d->data + wpos, user_buf, count) < 0)
+    if (copy_from_user(d->data, user_buf, count) < 0)
         return -1;
-    if (wpos + count > d->len) d->len = wpos + count;
-    d->pos = wpos + count;
-    fs_path_write(d->path, d->data, d->len);
-    return count;
+    int written = vfs_write(d->vfs_fd, d->data, count);
+    if (written < 0) return -1;
+    vfs_stat_t st;
+    if (vfs_fstat(d->vfs_fd, &st) == 0)
+        d->len = (int)st.st_size;
+    return written;
 }
 
 static int64_t sys_lseek(int fd, int64_t off, int whence) {
     fd_desc_t *d = fd_desc(fd);
     if (!d) return -1;
-    int64_t new_pos;
-    switch (whence) {
-    case 0: new_pos = off; break;
-    case 1: new_pos = d->pos + off; break;
-    case 2: new_pos = d->len + off; break;
-    default: return -1;
-    }
-    if (new_pos < 0) new_pos = 0;
-    if (new_pos > FS_CONTENT_MAX) new_pos = FS_CONTENT_MAX;
-    d->pos = (int)new_pos;
-    return new_pos;
+    return vfs_seek(d->vfs_fd, (int)off, (int)whence);
 }
 
 static int64_t sys_read(int fd, uint64_t user_buf, uint64_t count) {
@@ -606,13 +585,13 @@ static int64_t sys_read(int fd, uint64_t user_buf, uint64_t count) {
             if (p0->fds[fd].type == PROC_FD_FILE) {
                 fd_desc_t *d = fd_desc(fd);
                 if (!d) return -1;
-                int available = d->len - d->pos;
-                if (available <= 0) return 0;
-                if ((int64_t)count > available) count = (uint64_t)available;
-                if (copy_to_user(user_buf, d->data + d->pos, count) < 0)
+                if (count > sizeof(d->data)) count = sizeof(d->data);
+                int n = vfs_read(d->vfs_fd, d->data, (int)count);
+                if (n <= 0) return n;
+                if (copy_to_user(user_buf, d->data, (uint64_t)n) < 0)
                     return -1;
-                d->pos += (int)count;
-                return (int64_t)count;
+                d->pos += n;
+                return (int64_t)n;
             }
         }
     }
@@ -837,6 +816,13 @@ struct linux_iovec {
 
 static int do_stat_fill(const char *path, uint8_t *buf) {
     int size, is_dir;
+    vfs_stat_t vst;
+    if (vfs_stat(path, &vst) == 0) {
+        size = (int)vst.st_size;
+        is_dir = (vst.st_mode & S_IFDIR) != 0;
+        size = is_dir ? 4096 : size;
+        goto fill;
+    }
     if (fs_get_info(path, &size, &is_dir) == 0) {
         size = is_dir ? 4096 : size;
         goto fill;
@@ -970,51 +956,26 @@ done:
 
 /* ─── Modified sys_open that handles directories ─── */
 static int linux_sys_open_path(const char *path, int flags) {
+    int vf = vfs_open(path, flags);
+    if (vf < 0) return -LINUX_ENOENT;
     int fd = fd_alloc();
-    if (fd < 0) return -LINUX_ENOMEM;
+    if (fd < 0) {
+        vfs_close(vf);
+        return -LINUX_ENOMEM;
+    }
     fd_desc_t *d = fd_desc(fd);
-    if (!d) return -LINUX_ENOMEM;
+    if (!d) {
+        vfs_close(vf);
+        proc_fd_close(fd);
+        return -LINUX_ENOMEM;
+    }
     d->flags = flags;
+    d->vfs_fd = vf;
     strcpy(d->path, path);
-
-    /* Try as regular file (initramfs) */
-    int n = fs_read(path, d->data, FS_CONTENT_MAX);
-    if (n >= 0) {
-        d->len = n;
-        return fd;
-    }
-
-    /* Try as regular file (ext2) */
-    n = ext2_read_file_path(path, d->data, FS_CONTENT_MAX);
-    if (n >= 0) {
-        d->len = n;
-        return fd;
-    }
-
-    /* Try as directory — populate dirents */
-    if (ext2_mounted()) {
-        ext2_dirent_t ent;
-        if (ext2_find(path, &ent) >= 0 && ent.valid && ent.is_dir) {
-            int sz = populate_dirents(path, (uint8_t*)d->data, FS_CONTENT_MAX);
-            if (sz > 0) {
-                d->len = sz;
-                return fd;
-            }
-        }
-    }
-    {
-        int sz, dd;
-        if (fs_get_info(path, &sz, &dd) == 0 && dd) {
-            int sz2 = populate_dirents(path, (uint8_t*)d->data, FS_CONTENT_MAX);
-            if (sz2 > 0) {
-                d->len = sz2;
-                return fd;
-            }
-        }
-    }
-
-    proc_fd_close(fd);
-    return -LINUX_ENOENT;
+    vfs_stat_t st;
+    d->len = vfs_fstat(vf, &st) == 0 ? (int)st.st_size : 0;
+    d->pos = (flags & O_APPEND) ? d->len : 0;
+    return fd;
 }
 
 static int linux_sys_open(const char *user_path, int flags) {
@@ -1032,6 +993,10 @@ int64_t linux_syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
 
     switch (n) {
     case LINUX_WRITE:
+        if (a1 >= 3) {
+            int64_t written = sys_write_file((int)a1, a2, (int)a3);
+            return written < 0 ? -LINUX_EBADF : written;
+        }
         linux_handle_write(a1, a2, a3);
         return a3;
     case LINUX_READ:
@@ -1276,14 +1241,8 @@ int64_t linux_syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
         FD_CHECK(fd);
         fd_desc_t *fd_desc_l = fd_desc(fd);
         if (!fd_desc_l) return -LINUX_EBADF;
-        int new_pos;
-        switch (whence) {
-        case 0: new_pos = (int)off; break;                /* SEEK_SET */
-        case 1: new_pos = fd_desc_l->pos + (int)off; break; /* SEEK_CUR */
-        case 2: new_pos = fd_desc_l->len + (int)off; break; /* SEEK_END */
-        default: return -LINUX_EINVAL;
-        }
-        if (new_pos < 0) new_pos = 0;
+        int new_pos = vfs_seek(fd_desc_l->vfs_fd, (int)off, whence);
+        if (new_pos < 0) return -LINUX_EINVAL;
         fd_desc_l->pos = new_pos;
         return (uint64_t)new_pos;
     }
@@ -1451,13 +1410,22 @@ int64_t linux_syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
         FD_CHECK(fd);
         fd_desc_t *fd_desc_l = fd_desc(fd);
         if (!fd_desc_l) return -LINUX_EBADF;
-        int avail = fd_desc_l->len - fd_desc_l->pos;
-        if (avail <= 0) return 0;
-        if (count > (unsigned int)avail) count = (unsigned int)avail;
-        if (copy_to_user(user_buf, fd_desc_l->data + fd_desc_l->pos, count) < 0)
+        vfs_dirent_t ent;
+        if (vfs_readdir(fd_desc_l->vfs_fd, &ent) <= 0) return 0;
+        int name_len = (int)strlen(ent.name);
+        int reclen = (int)((sizeof(struct linux_dirent64) + name_len + 1 + 7) & ~7);
+        if ((unsigned int)reclen > count) return -LINUX_EINVAL;
+        uint8_t packed[256];
+        memset(packed, 0, sizeof(packed));
+        struct linux_dirent64 *de = (struct linux_dirent64 *)packed;
+        de->d_ino = ent.inode;
+        de->d_reclen = (unsigned short)reclen;
+        de->d_type = ent.type;
+        memcpy(de->d_name, ent.name, (size_t)(name_len + 1));
+        if (copy_to_user(user_buf, packed, (uint64_t)reclen) < 0)
             return -LINUX_ENOMEM;
-        fd_desc_l->pos += (int)count;
-        return (uint64_t)count;
+        fd_desc_l->pos++;
+        return (uint64_t)reclen;
     }
     case LINUX_GETDENTS: {
         /* Same as getdents64 — a few fields differ but callers accept it */
@@ -1467,13 +1435,22 @@ int64_t linux_syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
         FD_CHECK(fd);
         fd_desc_t *fd_desc_l = fd_desc(fd);
         if (!fd_desc_l) return -LINUX_EBADF;
-        int avail = fd_desc_l->len - fd_desc_l->pos;
-        if (avail <= 0) return 0;
-        if (count > (unsigned int)avail) count = (unsigned int)avail;
-        if (copy_to_user(user_buf, fd_desc_l->data + fd_desc_l->pos, count) < 0)
+        vfs_dirent_t ent;
+        if (vfs_readdir(fd_desc_l->vfs_fd, &ent) <= 0) return 0;
+        int name_len = (int)strlen(ent.name);
+        int reclen = (int)((sizeof(struct linux_dirent64) + name_len + 1 + 7) & ~7);
+        if ((unsigned int)reclen > count) return -LINUX_EINVAL;
+        uint8_t packed[256];
+        memset(packed, 0, sizeof(packed));
+        struct linux_dirent64 *de = (struct linux_dirent64 *)packed;
+        de->d_ino = ent.inode;
+        de->d_reclen = (unsigned short)reclen;
+        de->d_type = ent.type;
+        memcpy(de->d_name, ent.name, (size_t)(name_len + 1));
+        if (copy_to_user(user_buf, packed, (uint64_t)reclen) < 0)
             return -LINUX_ENOMEM;
-        fd_desc_l->pos += (int)count;
-        return (uint64_t)count;
+        fd_desc_l->pos++;
+        return (uint64_t)reclen;
     }
     /* ── OPENAT ── */
     case LINUX_OPENAT: {
@@ -1647,20 +1624,36 @@ int64_t linux_syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
         fd_desc_t *fd_desc_l = fd_desc(fd);
         if (!fd_desc_l) return -LINUX_EBADF;
         if (offset > 0x7FFFFFFF) return -LINUX_EINVAL;
-        fd_desc_l->pos = (int)offset;
-        int avail = fd_desc_l->len - fd_desc_l->pos;
-        if (avail <= 0) return 0;
-        if ((int)count > avail) count = (size_t)avail;
-        if (copy_to_user(buf, fd_desc_l->data + fd_desc_l->pos, count) < 0)
-            return -LINUX_ENOMEM;
-        return (int64_t)count;
+        int old_pos = vfs_seek(fd_desc_l->vfs_fd, 0, SEEK_CUR);
+        if (vfs_seek(fd_desc_l->vfs_fd, (int)offset, SEEK_SET) < 0)
+            return -LINUX_EINVAL;
+        if (count > sizeof(fd_desc_l->data)) count = sizeof(fd_desc_l->data);
+        int n = vfs_read(fd_desc_l->vfs_fd, fd_desc_l->data, (int)count);
+        if (n > 0 && copy_to_user(buf, fd_desc_l->data, (uint64_t)n) < 0)
+            n = -LINUX_EFAULT;
+        if (old_pos >= 0) (void)vfs_seek(fd_desc_l->vfs_fd, old_pos, SEEK_SET);
+        return n;
     }
     /* ── PWRITE64 ── */
     case LINUX_PWRITE64: {
         int fd = (int)a1;
-        (void)fd;
-        /* No-op for now */
-        return (int64_t)a3;
+        uint64_t buf = a2;
+        size_t count = (size_t)a3;
+        uint64_t offset = a4;
+        FD_CHECK(fd);
+        fd_desc_t *fd_desc_l = fd_desc(fd);
+        if (!fd_desc_l) return -LINUX_EBADF;
+        if (!(fd_desc_l->flags & (O_WRONLY | O_RDWR)) ||
+            offset > 0x7FFFFFFF) return -LINUX_EBADF;
+        if (count > sizeof(fd_desc_l->data)) count = sizeof(fd_desc_l->data);
+        if (copy_from_user(fd_desc_l->data, buf, count) < 0)
+            return -LINUX_EFAULT;
+        int old_pos = vfs_seek(fd_desc_l->vfs_fd, 0, SEEK_CUR);
+        if (vfs_seek(fd_desc_l->vfs_fd, (int)offset, SEEK_SET) < 0)
+            return -LINUX_EINVAL;
+        int n = vfs_write(fd_desc_l->vfs_fd, fd_desc_l->data, (int)count);
+        if (old_pos >= 0) (void)vfs_seek(fd_desc_l->vfs_fd, old_pos, SEEK_SET);
+        return n < 0 ? -LINUX_EBADF : n;
     }
     /* ── KILL (62) ── */
     case LINUX_KILL: {
@@ -1922,17 +1915,16 @@ static int64_t sys_stat(const char *user_path, uint64_t user_statbuf) {
         return -1;
     path[FS_PATH_MAX - 1] = 0;
 
-    int size = 0;
-    int is_dir = 0;
-    if (fs_path_info(path, &size, &is_dir) < 0)
+    vfs_stat_t vst;
+    if (vfs_stat(path, &vst) < 0)
         return -1;
 
     struct {
         int size;
         int is_dir;
     } st;
-    st.size = size;
-    st.is_dir = is_dir;
+    st.size = (int)vst.st_size;
+    st.is_dir = (vst.st_mode & S_IFDIR) != 0;
 
     if (copy_to_user(user_statbuf, &st, sizeof(st)) < 0)
         return -1;
@@ -1945,7 +1937,7 @@ static int64_t sys_chdir(const char *user_path) {
         return -1;
     path[FS_PATH_MAX - 1] = 0;
 
-    if (fs_cd(path) < 0)
+    if (vfs_set_cwd(path) < 0)
         return -1;
     return 0;
 }
@@ -1953,7 +1945,8 @@ static int64_t sys_chdir(const char *user_path) {
 static int64_t sys_getcwd(char *user_buf, int max) {
     if (max <= 0) return -1;
     char buf[FS_PATH_MAX];
-    fs_getcwd(buf, FS_PATH_MAX);
+    if (vfs_get_cwd(buf, FS_PATH_MAX) < 0)
+        return -1;
     if (copy_to_user((uint64_t)user_buf, buf, max > FS_PATH_MAX ? FS_PATH_MAX : max) < 0)
         return -1;
     return 0;
@@ -1965,7 +1958,7 @@ static int64_t sys_mkdir(const char *user_path) {
         return -1;
     path[FS_PATH_MAX - 1] = 0;
 
-    if (fs_path_mkdir(path) < 0)
+    if (vfs_mkdir(path, 0755) < 0)
         return -1;
     return 0;
 }
@@ -1976,7 +1969,7 @@ static int64_t sys_rmdir(const char *user_path) {
         return -1;
     path[FS_PATH_MAX - 1] = 0;
 
-    if (fs_path_rmdir(path) < 0)
+    if (vfs_rmdir(path) < 0)
         return -1;
     return 0;
 }
@@ -1987,7 +1980,7 @@ static int64_t sys_unlink(const char *user_path) {
         return -1;
     path[FS_PATH_MAX - 1] = 0;
 
-    if (fs_path_remove(path) < 0)
+    if (vfs_unlink(path) < 0)
         return -1;
     return 0;
 }
@@ -2001,7 +1994,7 @@ static int64_t sys_rename(const char *user_old, const char *user_new) {
     oldp[FS_PATH_MAX - 1] = 0;
     newp[FS_PATH_MAX - 1] = 0;
 
-    if (fs_rename(oldp, newp) < 0)
+    if (vfs_rename(oldp, newp) < 0)
         return -1;
     return 0;
 }
@@ -2028,20 +2021,28 @@ static int64_t sys_readdir(const char *user_path, char *user_names, int max_byte
     if (copy_from_user(path, (uint64_t)user_path, FS_PATH_MAX - 1) < 0)
         return -1;
     path[FS_PATH_MAX - 1] = 0;
-
-    /* Fill a kernel buffer via fs_dir_list(), so this and vmd_dir_scan() are
-     * one implementation of the contract rather than two that can drift, then
-     * copy out -- a user pointer must not be written directly.
-     *
-     * 4096 is the capacity every caller in the tree passes (MAX_POLL in
-     * ncvm.c and crosvm-launcher.c, and shell.c's ls), and the previous
-     * fs_listdir(…, 128) capped the listing at 128 *entries* regardless of
-     * buffer size, so nothing regresses.  A directory larger than this is
-     * truncated to a whole number of names; no caller paginates today. */
     char buf[4096];
-    int total = fs_dir_list(path, buf, (int)sizeof(buf));
-    if (total < 0) return -1;
-    if (total > max_bytes) total = max_bytes;
+    int total = 0;
+    int fd = vfs_open(path, O_RDONLY);
+    if (fd < 0) return -1;
+    for (;;) {
+        vfs_dirent_t ent;
+        int n = vfs_readdir(fd, &ent);
+        if (n < 0) {
+            vfs_close(fd);
+            return -1;
+        }
+        if (n == 0) break;
+        int name_len = (int)strlen(ent.name);
+        if (name_len == 0) continue;
+        int needed = name_len + 1;
+        if (total + needed > max_bytes) break;
+        if (total + needed > (int)sizeof(buf)) break;
+        memcpy(buf + total, ent.name, (size_t)name_len);
+        total += name_len;
+        buf[total++] = 0;
+    }
+    vfs_close(fd);
     if (total > 0 && copy_to_user((uint64_t)user_names, buf, (size_t)total) < 0)
         return -1;
     return total;
@@ -2116,7 +2117,9 @@ int64_t syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
     if (n == SYSCALL_SET_PERSONALITY) {
         process_t *p = current_process;
         if (!p) return -1;
-        p->personality = (int)a1;
+        int personality = compat_set_personality((int)a1);
+        if (personality < 0) return -1;
+        p->personality = personality;
         return 0;
     }
     if (current_process && current_process->personality == PERSONALITY_LINUX) {
@@ -2842,6 +2845,22 @@ int64_t syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
     case SYSCALL_STAT: {
         return sys_stat((const char *)a1, a2);
     }
+    case SYSCALL_FSTAT: {
+        fd_desc_t *d = fd_desc((int)a1);
+        if (!d) return -1;
+        vfs_stat_t vst;
+        if (vfs_fstat(d->vfs_fd, &vst) < 0) return -1;
+        struct {
+            int size;
+            int is_dir;
+        } st;
+        st.size = (int)vst.st_size;
+        st.is_dir = (vst.st_mode & S_IFDIR) != 0;
+        if (copy_to_user(a2, &st, sizeof(st)) < 0) return -1;
+        return 0;
+    }
+    case SYSCALL_WRITE_FD:
+        return sys_write_file((int)a1, a2, (int)a3);
     case SYSCALL_CHDIR: {
         return sys_chdir((const char *)a1);
     }
@@ -3383,6 +3402,7 @@ static void syscall_irq(int_frame_t *frame) {
 }
 
 void syscall_init(void) {
+    compat_init();
 #ifndef __aarch64__
     isr_set_handler(0x80, syscall_irq);
 #endif

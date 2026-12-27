@@ -620,6 +620,26 @@ int vfs_mkdir(const char *path, uint32_t mode) {
     return ops->mkdir_vfs(canonical);
 }
 
+int vfs_rmdir(const char *path) {
+    char canonical[VFS_MAX_PATH];
+    int size = 0;
+    int is_dir = 0;
+    if (vfs_resolve_path(path, canonical, sizeof(canonical)) < 0)
+        return -1;
+    if (strcmp(canonical, "/") == 0)
+        return -1;
+    if (fs_path_info(canonical, &size, &is_dir) < 0 ||
+        !is_dir)
+        return -1;
+    char names[4096];
+    int packed = fs_dir_list(canonical, names, sizeof(names));
+    if (packed < 0 || packed != 0)
+        return -1;
+    if (fs_path_rmdir(canonical) < 0)
+        return -1;
+    return 0;
+}
+
 int vfs_unlink(const char *path) {
     char canonical[VFS_MAX_PATH];
     if (vfs_resolve_path(path, canonical, sizeof(canonical)) < 0) return -1;

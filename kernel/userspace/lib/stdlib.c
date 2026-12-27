@@ -22,7 +22,7 @@ int atoi(const char *s) {
 static char *heap_cur;
 static char *heap_end;
 
-void *malloc(int size) {
+void *malloc(size_t size) {
     if (size <= 0) size = 1;
     if (size < 16) size = 16;
     size = (size + 15) & ~15;

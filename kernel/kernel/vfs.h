@@ -123,10 +123,12 @@ int vfs_seek(int fd, int offset, int whence);
 int vfs_fstat(int fd, void *buf);
 int vfs_stat(const char *path, void *buf);
 int vfs_mkdir(const char *path, uint32_t mode);
+int vfs_rmdir(const char *path);
 int vfs_unlink(const char *path);
 int vfs_rename(const char *oldp, const char *newp);
 int vfs_readdir(int fd, void *buf);
 int vfs_ioctl(int fd, int req, void *arg);
 int vfs_mount(const char *path, vfs_ops_t *ops, const char *name);
 int vfs_umount(const char *path);
+void vfs_close_for_pid(int pid);
 #endif

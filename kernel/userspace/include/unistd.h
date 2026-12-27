@@ -2,7 +2,9 @@
 #define _UNISTD_H
 
 #include <stdint.h>
+#include <stddef.h>
 #include <codeos/syscall_abi.h>
+#include "errno.h"
 
 /* Forward declaration for WiFi scan result (kernel-only type) */
 typedef struct { uint8_t _opaque[256]; } wifi_scan_result_t;
@@ -651,6 +653,19 @@ static inline int sys_readdir(const char *path, char *names, int max_bytes) {
     return ret;
 }
 
+static inline int sys_fstat(int fd, stat_t *buf) {
+    int ret;
+    __asm__ volatile("int $0x80" : "=a"(ret) : "a"(SYSCALL_FSTAT), "D"(fd), "S"(buf) : "memory");
+    return ret;
+}
+
+static inline int sys_write_fd(int fd, const void *buf, int count) {
+    int ret;
+    __asm__ volatile("int $0x80" : "=a"(ret) : "a"(SYSCALL_WRITE_FD),
+                     "D"(fd), "S"(buf), "d"(count) : "memory");
+    return ret;
+}
+
 static inline int sys_chmod(const char *path, int mode) {
     int ret;
     __asm__ volatile("int $0x80" : "=a"(ret) : "a"(SYSCALL_CHMOD), "D"(path), "S"(mode) : "memory");
@@ -675,6 +690,102 @@ static inline int sys_access(const char *path, int mode) {
 #define SEEK_SET 0
 #define SEEK_CUR 1
 #define SEEK_END 2
+
+static inline void _posix_result_clear(void) { errno = 0; }
+static inline int _posix_result(int ret) {
+    if (ret < 0) errno = ret == -38 ? ENOSYS : EIO;
+    else errno = 0;
+    return ret;
+}
+
+static inline int open(const char *path, int flags) {
+    return _posix_result(sys_open(path, flags));
+}
+static inline int close(int fd) {
+    return _posix_result(sys_close(fd));
+}
+static inline int read(int fd, void *buf, int count) {
+    return _posix_result(sys_read(fd, buf, count));
+}
+static inline int write(int fd, const void *buf, int count) {
+    int ret = fd == 1 ? sys_write(buf, count) : sys_write_fd(fd, buf, count);
+    return _posix_result(ret);
+}
+static inline int64_t lseek(int fd, int64_t offset, int whence) {
+    return _posix_result(sys_lseek(fd, offset, whence));
+}
+static inline int stat(const char *path, stat_t *buf) {
+    return _posix_result(sys_stat(path, buf));
+}
+static inline int fstat(int fd, stat_t *buf) {
+    return _posix_result(sys_fstat(fd, buf));
+}
+static inline int mkdir(const char *path) {
+    return _posix_result(sys_mkdir(path));
+}
+static inline int rmdir(const char *path) {
+    return _posix_result(sys_rmdir(path));
+}
+static inline int unlink(const char *path) {
+    return _posix_result(sys_unlink(path));
+}
+static inline int rename(const char *oldpath, const char *newpath) {
+    return _posix_result(sys_rename(oldpath, newpath));
+}
+static inline int chdir(const char *path) {
+    return _posix_result(sys_chdir(path));
+}
+static inline int getcwd(char *buf, int size) {
+    return _posix_result(sys_getcwd(buf, size));
+}
+
+typedef struct posix_dirent {
+    char d_name[256];
+} posix_dirent_t;
+
+typedef struct posix_dir {
+    char path[256];
+    char names[4096];
+    int length;
+    int position;
+    posix_dirent_t entry;
+} posix_dir_t;
+
+typedef posix_dir_t DIR;
+typedef posix_dirent_t dirent;
+
+extern void *malloc(size_t);
+extern void free(void *);
+
+static inline DIR *opendir(const char *path) {
+    DIR *dir = (DIR *)malloc(sizeof(DIR));
+    if (!dir) { errno = ENOMEM; return 0; }
+    int i = 0;
+    while (path[i] && i < 255) { dir->path[i] = path[i]; i++; }
+    dir->path[i] = 0;
+    dir->length = sys_readdir(path, dir->names, sizeof(dir->names));
+    dir->position = 0;
+    if (dir->length < 0) { errno = EIO; free(dir); return 0; }
+    errno = 0;
+    return dir;
+}
+
+static inline dirent *readdir(DIR *dir) {
+    if (!dir || dir->position >= dir->length) return 0;
+    int i = 0;
+    while (dir->position < dir->length && dir->names[dir->position] && i < 255)
+        dir->entry.d_name[i++] = dir->names[dir->position++];
+    dir->entry.d_name[i] = 0;
+    if (dir->position < dir->length) dir->position++;
+    return &dir->entry;
+}
+
+static inline int closedir(DIR *dir) {
+    if (!dir) { errno = EBADF; return -1; }
+    free(dir);
+    errno = 0;
+    return 0;
+}
 
 typedef struct {
     int64_t tv_sec;

@@ -1,0 +1,331 @@
+NEW TASK: Modernize CodeOS with a Virtual File System,
+Modern POSIX Support, and Legacy Application Compatibility.
+
+OBJECTIVE:
+Modernize the existing CodeOS kernel by implementing:
+1. A proper Virtual File System (VFS).
+2. Modern POSIX-compatible functionality.
+3. A general backward-compatibility layer for older CodeOS applications.
+
+IMPORTANT:
+Inspect the existing repository and kernel architecture before
+making changes. Do not unnecessarily rewrite working components.
+Preserve CodeOS's independent architecture.
+
+==================================================
+1. VIRTUAL FILE SYSTEM (VFS)
+==================================================
+
+Implement a centralized Virtual File System that provides
+a unified interface for files, directories, devices, and
+system resources.
+
+The intended CodeOS filesystem namespace is:
+
+/root/configs
+    System and application configuration files.
+
+/root/home/$USER
+    Home directory of the currently active user.
+
+/boot
+    Bootloader and boot-related files.
+
+/root
+    Root filesystem and root partition.
+
+/tmp
+    Temporary files and runtime data.
+
+/root/sys
+    System-level resources, firmware, kernel-related
+    files, and low-level system components.
+
+USER DIRECTORY REQUIREMENTS:
+
+- $USER must resolve dynamically.
+- The live boot username is "liveuser".
+- During live boot, the home directory must resolve to:
+  /root/home/liveuser
+- Never hardcode "liveuser" into filesystem operations.
+- Support multiple users where the architecture permits.
+
+VFS FEATURES:
+
+- Filesystem abstractions.
+- File and directory operations.
+- Mounting and unmounting.
+- Path resolution and normalization.
+- Directory traversal.
+- File descriptor management.
+- Filesystem driver registration.
+- Permissions and ownership where supported.
+- Filesystem metadata.
+- Consistent error handling.
+
+Applications must access files through the VFS rather than
+communicating directly with filesystem drivers.
+
+IMPORTANT:
+These are virtual namespace paths. Do not confuse them
+with physical disk partitions or hardcode storage layouts.
+
+==================================================
+2. MODERN POSIX SUPPORT
+==================================================
+
+Port useful modern POSIX-compatible functionality into
+CodeOS.
+
+Prioritize modern POSIX interfaces and standards.
+Avoid unnecessary legacy implementations and outdated code.
+
+Implement or extend the following interfaces:
+
+- open()
+- close()
+- read()
+- write()
+- lseek()
+- stat()
+- fstat()
+- mkdir()
+- rmdir()
+- unlink()
+- rename()
+- opendir()
+- readdir()
+- closedir()
+
+Additional functionality:
+
+- Standard input, output, and error.
+- File descriptor management.
+- Environment variables.
+- POSIX-style error handling.
+- Process management where supported.
+- Thread-related interfaces where supported.
+- Pipes and inter-process communication.
+- Signals where supported.
+- User and permission management.
+
+IMPLEMENTATION RULES:
+
+- Separate system calls from userspace libraries.
+- Follow appropriate POSIX semantics.
+- Avoid unnecessary Linux-specific dependencies.
+- Do not turn CodeOS into a Linux clone.
+- Only implement functionality supported by the kernel.
+- Document unsupported functionality instead of pretending
+  it works.
+- Keep interfaces modular and maintainable.
+
+==================================================
+3. LEGACY APPLICATION COMPATIBILITY LAYER
+==================================================
+
+Implement a GENERAL backward-compatibility layer that
+allows applications developed for older CodeOS releases
+to run on newer CodeOS editions.
+
+This must work for older CodeOS applications in general.
+
+Do not create an application-specific compatibility system.
+
+REQUIREMENTS:
+
+- Support older CodeOS application APIs and ABIs.
+- Provide compatibility wrappers for deprecated interfaces.
+- Translate legacy system calls into modern equivalents.
+- Preserve expected application behavior.
+- Handle differences between API generations.
+- Isolate legacy functionality from the modern kernel.
+- Support multiple generations of CodeOS applications
+  where technically feasible.
+- Allow modern applications to use the newest APIs.
+
+OpenWeb 1.9 is merely an example of an older CodeOS
+application. It is NOT the only application that needs
+compatibility support.
+
+DESIRED ARCHITECTURE:
+
+Legacy CodeOS Applications
+          |
+          v
+Compatibility Layer
+          |
+          v
+Modern CodeOS APIs
+          |
+          v
+CodeOS Kernel
+
+Do not pollute the modern kernel with deprecated code.
+
+Keep compatibility functionality isolated in its own layer.
+
+==================================================
+4. KERNEL ARCHITECTURE
+==================================================
+
+Preserve the existing CodeOS kernel architecture.
+
+Requirements:
+
+- Keep the VFS independent of filesystem drivers.
+- Keep POSIX interfaces separate from kernel internals.
+- Keep compatibility interfaces isolated.
+- Avoid unnecessary dependencies.
+- Avoid duplicated functionality.
+- Preserve existing working kernel components.
+- Maintain clear subsystem boundaries.
+- Use consistent error-handling conventions.
+- Make interfaces extensible.
+- Avoid unnecessary abstractions and overengineering.
+
+Do not introduce Linux-specific assumptions or dependencies
+unless there is a clear technical requirement.
+
+CodeOS must retain its own kernel architecture and identity.
+
+==================================================
+5. IMPLEMENTATION WORKFLOW
+==================================================
+
+PHASE 1: INSPECTION
+
+Before modifying anything, inspect the existing repository.
+
+Identify:
+
+- Existing filesystem implementations.
+- Existing VFS functionality.
+- System-call architecture.
+- Userspace interfaces.
+- Process and thread management.
+- Existing application APIs.
+- Boot and mount architecture.
+- Configuration directory handling.
+
+Do not duplicate existing functionality.
+
+PHASE 2: PLANNING
+
+Create a technical implementation plan.
+
+Explain:
+
+- Which components can be reused.
+- Which components need modification.
+- Which components need to be created.
+- How the VFS integrates with the kernel.
+- How POSIX interfaces communicate with the kernel.
+- How legacy applications interact with the compatibility layer.
+
+Ensure the design matches the actual CodeOS repository.
+
+PHASE 3: IMPLEMENTATION
+
+Implement incrementally in this order:
+
+1. VFS core and filesystem abstractions.
+2. Path resolution and directory handling.
+3. File descriptors and file operations.
+4. Dynamic user home directory resolution.
+5. POSIX-compatible interfaces.
+6. Userspace API integration.
+7. Legacy application compatibility layer.
+8. Integration with existing CodeOS subsystems.
+
+Build regularly and resolve errors as they appear.
+
+Do not leave placeholder implementations disguised
+as completed functionality.
+
+==================================================
+6. TESTING REQUIREMENTS
+==================================================
+
+VFS TESTING:
+
+- Path resolution.
+- File creation and deletion.
+- File reading and writing.
+- Directory creation and traversal.
+- Mounting and unmounting.
+- Dynamic $USER resolution.
+- Permission handling.
+
+POSIX TESTING:
+
+- File descriptor operations.
+- Standard I/O.
+- Directory operations.
+- Error handling.
+- Process interfaces where supported.
+
+COMPATIBILITY TESTING:
+
+- Legacy API translation.
+- Deprecated interface handling.
+- Older application execution.
+- Application behavior preservation.
+- Multiple API generations where feasible.
+
+INTEGRATION TESTING:
+
+- Verify existing CodeOS functionality.
+- Ensure the kernel builds successfully.
+- Test booting in supported environments.
+- Test filesystem operations in an emulator.
+- Check for regressions.
+
+Never claim something works unless it has actually
+been implemented and tested.
+
+==================================================
+7. DEVELOPMENT RULES
+==================================================
+
+1. Do not unnecessarily rewrite existing working code.
+2. Do not introduce unnecessary Linux dependencies.
+3. Avoid obsolete implementations and legacy bloat.
+4. Do not break existing APIs without a migration strategy.
+5. Never hardcode usernames or filesystem layouts.
+6. Do not create duplicate subsystems.
+7. Do not use placeholders as real implementations.
+8. Keep code readable and maintainable.
+9. Document important architectural decisions.
+10. Build and test regularly.
+
+If an architectural limitation prevents implementation,
+explain it and propose a technically appropriate solution.
+
+==================================================
+FINAL OBJECTIVE
+==================================================
+
+Modernize CodeOS into an extensible operating system with:
+
+- A proper Virtual File System.
+- An organized filesystem namespace.
+- Modern POSIX-compatible interfaces.
+- Clean separation between kernel and userspace APIs.
+- General backward compatibility for older CodeOS apps.
+- Support for future application API generations.
+- Minimal unnecessary legacy code.
+- No unnecessary Linux dependencies.
+
+MOST IMPORTANT:
+
+Preserve CodeOS's identity and existing architecture.
+
+Inspect first.
+Plan second.
+Implement incrementally.
+Build and test throughout.
+
+The objective is to create a modern foundation for CodeOS
+that allows the operating system to evolve without
+constantly breaking existing applications.

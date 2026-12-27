@@ -113,6 +113,10 @@
 #define SYSCALL_AIRPLANE_GET       86 /* airplane_get()                  -> 0/1 */
 #define SYSCALL_NET_HTTP_GET       87 /* a1=host,a2=port,a3=path,a4=buf,a5=cap,a6=tls */
 
-#define CODEOS_SYSCALL_COUNT 88
+/* Modern POSIX additions; appended so existing native numbers remain stable. */
+#define SYSCALL_FSTAT              88
+#define SYSCALL_WRITE_FD           89
+
+#define CODEOS_SYSCALL_COUNT 90
 
 #endif

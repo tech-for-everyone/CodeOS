@@ -49,8 +49,6 @@ void fs_init(void) {
     fs_mkdir("/root");
     fs_mkdir("/root/configs");
     fs_mkdir("/root/home");
-    fs_mkdir("/root/home/root");
-    fs_mkdir("/root/home/liveuser");
     fs_mkdir("/root/sys");
     fs_mkdir("/boot");
     fs_mkdir("/tmp");

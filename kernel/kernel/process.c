@@ -1,4 +1,5 @@
 #include "process.h"
+#include "vfs.h"
 #include "pmm.h"
 #include "kprintf.h"
 #include "string.h"
