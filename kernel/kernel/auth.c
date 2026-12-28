@@ -120,9 +120,10 @@ void auth_init(void) {
     g_user_count = 0;
     memset(g_users, 0, sizeof(g_users));
     add_default("root", "", 0, 0, "/root");
-    add_default("codeos", "", 1000, 1000, "/home/codeos");
+    add_default("liveuser", "", 1000, 1000, "/root/home/liveuser");
+    add_default("codeos", "", 1001, 1001, "/root/home/codeos");
     load_passwd_file();
-    str_copy(g_current, sizeof(g_current), "root");
+    str_copy(g_current, sizeof(g_current), "liveuser");
     kprintf("AUTH: %d user(s) loaded\n", g_user_count);
 }
 

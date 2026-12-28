@@ -116,7 +116,10 @@
 /* Modern POSIX additions; appended so existing native numbers remain stable. */
 #define SYSCALL_FSTAT              88
 #define SYSCALL_WRITE_FD           89
+#define SYSCALL_SIGACTION          90
+#define SYSCALL_SIGPROCMASK        91
+#define SYSCALL_SIGPENDING         92
 
-#define CODEOS_SYSCALL_COUNT 90
+#define CODEOS_SYSCALL_COUNT 93
 
 #endif

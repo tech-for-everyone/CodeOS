@@ -6,6 +6,7 @@
 #include "kprintf.h"
 #include "string.h"
 #include "spinlock.h"
+#include "compat.h"
 
 /*
  * CodeOS VFS core
@@ -136,6 +137,7 @@ int vfs_resolve_path(const char *path, char *out, size_t out_size) {
     char joined[VFS_MAX_PATH * 2];
     char normalized[VFS_MAX_PATH];
     char aliased[VFS_MAX_PATH];
+    char legacy[VFS_MAX_PATH];
     char home[VFS_MAX_PATH];
     char tilde_path[VFS_MAX_PATH * 2];
     int starts[128];
@@ -203,8 +205,13 @@ int vfs_resolve_path(const char *path, char *out, size_t out_size) {
             return -1;
     }
 
-    if (strlen(aliased) + 1 > out_size) return -1;
-    memcpy(out, aliased, strlen(aliased) + 1);
+    /* Legacy CodeOS app compatibility: translate old home-layout assumptions
+     * to the modern /root/home/$USER namespace. */
+    if (compat_resolve_legacy_path(aliased, legacy, (int)sizeof(legacy)) < 0)
+        return -1;
+
+    if (strlen(legacy) + 1 > out_size) return -1;
+    memcpy(out, legacy, strlen(legacy) + 1);
     return 0;
 }
 
@@ -769,19 +776,29 @@ int vfs_selftest(void) {
         "/root", "/root/configs", "/root/home", "/root/sys", "/boot", "/tmp"
     };
     char resolved[VFS_MAX_PATH];
+    char legacy[VFS_MAX_PATH];
     char data[8];
     vfs_stat_t st;
     int fd;
     int failures = 0;
 
     if (vfs_resolve_path("/root/home/$USER", resolved, sizeof(resolved)) < 0 ||
-        strcmp(resolved, "/root/home/liveuser") != 0)
+        strcmp(resolved, vfs_active_home()) != 0)
         failures++;
     if (vfs_set_active_user("root") < 0 ||
         vfs_resolve_path("/root/home/$USER", resolved, sizeof(resolved)) < 0 ||
         strcmp(resolved, "/root/home/root") != 0)
         failures++;
     if (vfs_set_active_user("liveuser") < 0) failures++;
+    if (vfs_resolve_path("~", resolved, sizeof(resolved)) < 0 ||
+        strcmp(resolved, "/root/home/liveuser") != 0)
+        failures++;
+    if (vfs_resolve_path("/home/liveuser/docs", legacy, sizeof(legacy)) < 0 ||
+        strcmp(legacy, "/root/home/liveuser/docs") != 0)
+        failures++;
+    if (vfs_resolve_path("/root/home/root/.config", legacy, sizeof(legacy)) < 0 ||
+        strcmp(legacy, "/root/home/liveuser/.config") != 0)
+        failures++;
 
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
         fd = vfs_open(dirs[i], O_RDONLY);

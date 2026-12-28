@@ -52,6 +52,7 @@
 #include "syscall.h"
 #include "netdev.h"
 #include "auth.h"
+#include "vfs.h"
 static void run_builtin(int argc, char **argv);
 static int str_to_int(const char *s);
 extern void cmd_waydroid(int argc, char **argv);
@@ -1011,7 +1012,7 @@ static void cmd_ed(int argc, char **argv) {
 
 static void cmd_pwd(void) {
     char buf[FS_PATH_MAX];
-    fs_getcwd(buf, FS_PATH_MAX);
+    if (vfs_get_cwd(buf, FS_PATH_MAX) < 0) fs_getcwd(buf, FS_PATH_MAX);
     kprintf("%s\n", buf);
 }
 
@@ -4805,17 +4806,19 @@ void shell_init(void) {
     hist_count = 0;
     hist_cur = 0;
     shell_exit_flag = 0;
-    /* root user */
+    /* live boot default user */
     user_count = 1;
-    strcpy(users[0].username, "root");
+    strcpy(users[0].username, "liveuser");
     users[0].password[0] = 0;
-    users[0].uid = 0;
-    current_uid = 0;
+    users[0].uid = 1000;
+    current_uid = 1000;
     /* env_init() resets the table, so it has to run before anything is set or
      * the variables vanish again. It used to run last, which silently dropped
      * USER and HOSTNAME -- every caller then fell back to its own default. */
     env_init();
-    env_set("USER", "root");
+    env_set("USER", "liveuser");
+    env_set("HOME", vfs_active_home() ? vfs_active_home() : "/root/home/liveuser");
+    env_set("TMPDIR", "/tmp");
     /* The installed hostname lives in /etc/hostname on the writable volume
      * (that is where the installer writes it, and it is the file zircon-info
      * reads). Without this the shell kept advertising the built-in "codeos"
@@ -4833,6 +4836,9 @@ void shell_init(void) {
         }
         env_set("HOSTNAME", hn > 0 && hostbuf[0] ? hostbuf : "codeos");
     }
+    (void)vfs_set_active_user("liveuser");
+    (void)vfs_set_cwd(vfs_active_home());
+    (void)fs_cd(vfs_active_home());
     pkg_init();
 }
 

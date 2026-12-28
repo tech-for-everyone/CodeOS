@@ -18,6 +18,7 @@
 #include "../arch/x86_64/serial.h"
 #include "version.h"
 #include "process.h"
+#include "signal.h"
 #include "elf.h"
 #include "vfs.h"
 #include "compat.h"
@@ -3004,6 +3005,39 @@ int64_t syscall_handler(uint64_t n, uint64_t a1, uint64_t a2, uint64_t a3,
         int pid = (int)a1;
         int sig = (int)a2;
         return gated_kill(pid, sig);
+    }
+    case SYSCALL_SIGACTION: {
+        int sig = (int)a1;
+        sigaction_t act, oldact;
+        sigaction_t *actp = NULL;
+        sigaction_t *oldp = NULL;
+        if (a2) {
+            if (copy_from_user(&act, a2, sizeof(act)) < 0) return -1;
+            actp = &act;
+        }
+        if (a3) oldp = &oldact;
+        if (signal_action(sig, actp, oldp) < 0) return -1;
+        if (a3 && copy_to_user(a3, &oldact, sizeof(oldact)) < 0) return -1;
+        return 0;
+    }
+    case SYSCALL_SIGPROCMASK: {
+        int how = (int)a1;
+        sigset_t setv, oldv;
+        sigset_t *setp = NULL;
+        sigset_t *oldp = NULL;
+        if (a2) { if (copy_from_user(&setv, a2, sizeof(setv)) < 0) return -1; setp = &setv; }
+        if (a3) oldp = &oldv;
+        if (signal_mask(how, setp, oldp) < 0) return -1;
+        if (a3 && copy_to_user(a3, &oldv, sizeof(oldv)) < 0) return -1;
+        return 0;
+    }
+    case SYSCALL_SIGPENDING: {
+        process_t *p = current_process;
+        if (!p || !a1) return -1;
+        sigset_t pending;
+        sigemptyset(&pending);
+        if (copy_to_user(a1, &pending, sizeof(pending)) < 0) return -1;
+        return 0;
     }
     case SYSCALL_VM: {
         int cmd = (int)a1;

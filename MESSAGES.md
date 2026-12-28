@@ -191,3 +191,18 @@
 - **Verification:** affected objects compile; `make -C kernel codeos-1-kernel.bin` succeeds; `make -C kernel codeos-1.0.iso` succeeds; QEMU boot log reports `vfs: selftest PASS (namespace, mounts, fd I/O, stat)` and `python3 kernel/scripts/boot_test.py --timeout 90 --verbose` returns `RESULT: PASS` with no page fault.
 - **Status:** DONE
 - **NEXT TURN:** OpenCode review; next implementation phase can route native/POSIX syscalls through this VFS.
+
+## [0017] Lead — VFS namespace/liveuser + POSIX routing + legacy path compat slice
+- **Time:** 2026-12-27
+- **Goal:** Execute the requested VFS namespace/default-user/compat slice from `out.txt` (independent task).
+- **Implemented:**
+  - `kernel/kernel/fs.c`: `fs_init()` seeds canonical virtual namespace dirs: `/root`, `/root/configs`, `/root/home`, `/root/home/root`, `/root/home/liveuser`, `/root/home/codeos`, `/root/sys`, `/boot`, `/tmp`.
+  - `kernel/kernel/vfs.c`: added legacy-path compat hook in `vfs_resolve_path()`; selftest now also verifies `~` and legacy `/root/home/root/...` resolve to the active user's canonical `/root/home/$USER/...` home (liveuser by default).
+  - `kernel/kernel/compat.h`/`compat.c`: new isolated `compat_resolve_legacy_path()` maps legacy `/home/*` and `/root/home/root/*` assumptions to the modern `/root/home/*` / `/root/home/$USER/*` namespace (no hardcoded liveuser).
+  - `kernel/kernel/auth.c`: default accounts are `root` (`/root`) and live-boot `liveuser` (`/root/home/liveuser`, uid 1000); optional `codeos` (`/root/home/codeos`). Current default user is `liveuser`.
+  - `kernel/kernel/shell.c`: shell defaults to `liveuser`, sets `USER`/`HOME`/`TMPDIR`, publishes VFS active user/cwd; `ed ~` resolves via active home (not hardcoded root); `pwd`/`ed` use VFS cwd.
+  - `kernel/kernel/syscall.c`: confirmed core file syscalls (`open/read/write/lseek/stat/fstat/chdir/getcwd/mkdir/rmdir/unlink`) route through VFS; native syscall ABI numbers unchanged.
+- **Verified:** `make -C kernel -j4 codeos-1-kernel.bin` PASS; QEMU boot log shows `vfs: selftest PASS (namespace, mounts, fd I/O, stat)`; `python3 kernel/scripts/boot_test.py --timeout 120` PASS.
+- **Not claimed:** full POSIX userspace/libc coverage (fork/exec/signal/pipe semantics audit), real /boot partition mount, OpenWeb 1.9 binary runtime test (not present), or desktop/network driver refactors. Existing dirty/generated worktree artifacts were not reverted/committed.
+- **Status:** DONE (first slice)
+- **NEXT TURN:** none (new goal requires a new `TURN` entry)

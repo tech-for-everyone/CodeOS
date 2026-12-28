@@ -11,12 +11,17 @@
 #define MAX_URL 512
 #define MAX_LINES 200
 #define SCROLL_STEP 10
+#define OW_CFG_DIR  "~/.config/openweb"
+#define OW_BOOKMARKS "~/.config/openweb/bookmarks.txt"
+#define OW_HISTORY   "~/.config/openweb/history.txt"
+#define OW_HOME_URL "https://example.com/"
 
 static char g_url[MAX_URL] = "";
 static int  g_scroll = 0;
 static int  g_dirty = 1;
 static int  g_show_help = 0;
 static char g_status_msg[256] = "";
+static char g_last_url[MAX_URL] = "";
 
 /* Raw mode makes sys_read() hand back each keystroke as it arrives instead of
  * buffering until Enter, which is what the single-key hotkeys in handle_key()
@@ -101,6 +106,87 @@ static const char *line_style(uint8_t type) {
     }
 }
 
+
+static void ow_mkdir_p(const char *path) {
+    /* best-effort: create parent then leaf for ~/.config/openweb */
+    (void)sys_mkdir("/root/home");
+    char home[256];
+    home[0] = 0;
+    (void)sys_getcwd(home, sizeof(home));
+    (void)sys_mkdir("~/.config");
+    (void)sys_mkdir(OW_CFG_DIR);
+    (void)path;
+}
+
+static int ow_append_line(const char *path, const char *line) {
+    ow_mkdir_p(path);
+    int fd = sys_open(path, O_CREAT | O_WRONLY | O_APPEND);
+    if (fd < 0) return -1;
+    (void)sys_write_fd(fd, line, (int)strlen(line));
+    (void)sys_write_fd(fd, "\n", 1);
+    sys_close(fd);
+    return 0;
+}
+
+static void ow_save_history(const char *url) {
+    if (!url || !url[0]) return;
+    if (strcmp(url, g_last_url) == 0) return;
+    strncpy(g_last_url, url, sizeof(g_last_url) - 1);
+    g_last_url[sizeof(g_last_url) - 1] = 0;
+    (void)ow_append_line(OW_HISTORY, url);
+}
+
+static void ow_add_bookmark(const char *url) {
+    char u[MAX_URL];
+    ow_url_trim_copy(u, sizeof(u), url);
+    if (!u[0]) {
+        snprintf(g_status_msg, sizeof(g_status_msg), "No URL to bookmark");
+        return;
+    }
+    if (ow_append_line(OW_BOOKMARKS, u) == 0)
+        snprintf(g_status_msg, sizeof(g_status_msg), "Bookmarked: %.*s", (int)sizeof(g_status_msg) - 14, u);
+    else
+        snprintf(g_status_msg, sizeof(g_status_msg), "Bookmark save failed (%s)", OW_BOOKMARKS);
+}
+
+static int ow_read_last_bookmark(char *out, size_t outsz) {
+    int fd = sys_open(OW_BOOKMARKS, O_RDONLY);
+    char buf[1024];
+    int n, i, start = 0;
+    if (fd < 0 || !out || outsz == 0) { if (fd >= 0) sys_close(fd); return -1; }
+    n = sys_read(fd, buf, sizeof(buf) - 1);
+    sys_close(fd);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    out[0] = 0;
+    for (i = 0; i < n; i++) {
+        if (buf[i] == '\n' || buf[i] == '\r') {
+            int len = i - start;
+            if (len > 0) {
+                if ((size_t)len >= outsz) len = (int)outsz - 1;
+                memcpy(out, buf + start, (size_t)len);
+                out[len] = 0;
+            }
+            start = i + 1;
+        }
+    }
+    if (start < n) {
+        int len = n - start;
+        if ((size_t)len >= outsz) len = (int)outsz - 1;
+        memcpy(out, buf + start, (size_t)len);
+        out[len] = 0;
+    }
+    return out[0] ? 0 : -1;
+}
+
+static void ow_navigate_record(const char *url) {
+    char u[MAX_URL];
+    ow_url_trim_copy(u, sizeof(u), url);
+    if (!u[0]) return;
+    ow_save_history(u);
+    sys_web_navigate(u);
+}
+
 static void render_help(void) {
     clear_screen();
     goto_home();
@@ -120,9 +206,12 @@ static void render_help(void) {
     printf("  \x1b[1mb/f\x1b[0m     Back / Forward (history)\n");
     printf("  \x1b[1ms\x1b[0m       Stop loading\n");
     printf("  \x1b[1mr\x1b[0m       Reload page or active tab\n");
+    printf("  \x1b[1mo\x1b[0m       Open home page (%s)\n", OW_HOME_URL);
+    printf("  \x1b[1mm\x1b[0m       Bookmark current page (saved to %s)\n", OW_BOOKMARKS);
+    printf("  \x1b[1mG\x1b[0m       Go to last bookmark\n");
     printf("  \x1b[1ma\x1b[0m       Toggle AdBlock (kernel enforcement)\n");
-    printf("  \x1b[1mq\x1b[0m      Quit\n");
-    printf("  \x1b[1mEsc\x1b[0m      Exit app\n");
+    printf("  \x1b[1mq\x1b[0m       Quit\n");
+    printf("  \x1b[1mEsc\x1b[0m     Exit app\n");
     printf("  \x1b[1m?\x1b[0m       Show/hide help\n");
     printf("\x1b[33mStatus:\x1b[0m\n");
     if (g_status_msg[0]) {
@@ -243,7 +332,7 @@ static void render_page(void) {
         return;
     }
 
-    printf("\x1b[2m--- Help: ? Show/Hide  a AdBlock  u/d Scroll  Tab Switch  Enter Navigate  N,Enter Follow Link  Esc Quit ---\x1b[0m");
+    printf("\x1b[2m--- ?:Help o:Home m:Bookmark G:LastBookmark a:AdBlock u/d:Scroll Tab:Switch Enter:Go N,Enter:Link Esc:Quit ---\x1b[0m");
     g_dirty = 0;
 }
 
@@ -271,7 +360,7 @@ static void handle_key(int key) {
                 ow_url_resolve(base, ow_links[idx].url, url, sizeof(url));
                 snprintf(g_status_msg, sizeof(g_status_msg), "Following link %d: %.*s",
                          idx + 1, (int)sizeof(g_status_msg) - 22, url);
-                sys_web_navigate(url);
+                ow_navigate_record(url);
                 g_scroll = 0;
             } else if (idx >= 0 && idx < sys_web_tab_count()) {
                 sys_web_tab_set_active(idx);
@@ -288,7 +377,7 @@ static void handle_key(int key) {
         if (!url[0]) { g_url[0] = 0; return; }
         snprintf(g_status_msg, sizeof(g_status_msg), "Navigating to: %.*s",
                  (int)sizeof(g_status_msg) - 16, url);
-        sys_web_navigate(url);
+        ow_navigate_record(url);
         g_url[0] = 0;
         g_scroll = 0;
         g_dirty = 1;
@@ -338,21 +427,43 @@ static void handle_key(int key) {
         quit();
     }
     if (g_url[0] == 0 && (key == 'r' || key == 'R')) {
-        if (g_url[0]) {
+        web_state_t st;
+        memset(&st, 0, sizeof(st));
+        sys_web_get_info(&st);
+        if (st.url[0]) {
             snprintf(g_status_msg, sizeof(g_status_msg), "Reloading: %.*s",
-                     (int)sizeof(g_status_msg) - 12, g_url);
-            sys_web_navigate(g_url);
+                     (int)sizeof(g_status_msg) - 12, st.url);
+            ow_navigate_record(st.url);
         } else {
-            web_state_t st;
-            memset(&st, 0, sizeof(st));
-            sys_web_get_info(&st);
-            if (st.url[0]) {
-                snprintf(g_status_msg, sizeof(g_status_msg), "Reloading: %.*s",
-                         (int)sizeof(g_status_msg) - 12, st.url);
-                sys_web_navigate(st.url);
-            } else {
-                snprintf(g_status_msg, sizeof(g_status_msg), "No URL to reload");
-            }
+            snprintf(g_status_msg, sizeof(g_status_msg), "No URL to reload");
+        }
+        g_dirty = 1;
+        return;
+    }
+    if (g_url[0] == 0 && (key == 'o' || key == 'O')) {
+        snprintf(g_status_msg, sizeof(g_status_msg), "Home: %s", OW_HOME_URL);
+        ow_navigate_record(OW_HOME_URL);
+        g_url[0] = 0;
+        g_scroll = 0;
+        g_dirty = 1;
+        return;
+    }
+    if (g_url[0] == 0 && (key == 'm' || key == 'M')) {
+        web_state_t st;
+        memset(&st, 0, sizeof(st));
+        sys_web_get_info(&st);
+        ow_add_bookmark(st.url[0] ? st.url : g_last_url);
+        g_dirty = 1;
+        return;
+    }
+    if (g_url[0] == 0 && (key == 'G')) {
+        char bm[MAX_URL];
+        if (ow_read_last_bookmark(bm, sizeof(bm)) == 0) {
+            snprintf(g_status_msg, sizeof(g_status_msg), "Bookmark: %.*s", (int)sizeof(g_status_msg) - 11, bm);
+            ow_navigate_record(bm);
+            g_scroll = 0;
+        } else {
+            snprintf(g_status_msg, sizeof(g_status_msg), "No bookmarks in %s", OW_BOOKMARKS);
         }
         g_dirty = 1;
         return;
