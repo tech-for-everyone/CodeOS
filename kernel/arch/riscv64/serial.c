@@ -40,3 +40,8 @@ char serial_readchar(void) {
         __asm__ volatile("nop");
     return (char)mmio_read8(UART0 + RBR);
 }
+
+int serial_getc_nonblock(void) {
+    if (!serial_available()) return -1;
+    return (int)(unsigned char)mmio_read8(UART0 + RBR);
+}

@@ -1,5 +1,5 @@
 /* Display driver for QEMU virt RISC-V.
- * Uses ramfb via fw_cfg (same as ARM64 virt). */
+ * Uses ramfb via fw_cfg (same as ARM64/x86_64 virt display path). */
 #include "display.h"
 #include "fw_cfg.h"
 #include "fb.h"
@@ -11,7 +11,8 @@
 #define RAMFB_W 1024
 #define RAMFB_H 768
 #define RAMFB_PITCH (RAMFB_W * 4)
-#define RAMFB_PHYS 0x82000000ULL /* above kernel in RAM */
+/* Place framebuffer well above kernel (linked at 0x80200000) to avoid overlap. */
+#define RAMFB_PHYS 0x84000000ULL
 
 #define SCREEN_W (fb_getwidth())
 #define SCREEN_H (fb_getheight())
@@ -39,6 +40,10 @@ static void row_fill(uint32_t y, uint32_t color) {
 
 int display_init(void) {
     uint32_t size = 0;
+    if (!fw_cfg_available()) {
+        kprintf("display: fw_cfg not available; cannot configure ramfb\n");
+        return 0;
+    }
     if (!fw_cfg_find_file("etc/ramfb", &ramfb_sel, &size)) {
         kprintf("display: etc/ramfb not found; add '-device ramfb' to QEMU\n");
         return 0;
@@ -57,6 +62,11 @@ int display_init(void) {
         kprintf("display: failed to configure ramfb\n");
         return 0;
     }
+    /* Make sure the framebuffer memory is zeroed before first scanout. */
+    volatile uint32_t *px = (volatile uint32_t *)(uintptr_t)RAMFB_PHYS;
+    for (uint32_t i = 0; i < (uint32_t)RAMFB_W * (uint32_t)RAMFB_H; i++)
+        px[i] = 0xFF1E1E2E;
+
     if (!fb_init(RAMFB_PHYS, RAMFB_W, RAMFB_H, RAMFB_PITCH, 32, DRM_FORMAT_XRGB8888)) {
         kprintf("display: fb_init failed\n");
         return 0;

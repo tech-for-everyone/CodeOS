@@ -558,7 +558,7 @@ ifeq ($(ARCH),riscv64)
     KPRINTF_OBJ = kernel/kprintf-riscv64.o
     JENGINE_OBJ = ../src/jengine-riscv64.o
     OW_ENGINE_OBJ = ../pkgs/core/openweb/src/ow_engine-riscv64.o
-    OBJ_ALL  := $(filter-out ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o,$(SRC_C:.c=.o)) \
+    OBJ_ALL  := $(filter-out kernel/kprintf.o ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o,$(SRC_C:.c=.o)) \
                 $(SRC_CXX:.cpp=.o) $(SRC_ASM:.S=.o) \
                 $(KPRINTF_OBJ) $(JENGINE_OBJ) $(OW_ENGINE_OBJ)
 endif
@@ -587,7 +587,7 @@ ifeq ($(ARCH),arm64)
     KPRINTF_OBJ = kernel/kprintf-arm64.o
     JENGINE_OBJ = ../src/jengine-arm64.o
     OW_ENGINE_OBJ = ../pkgs/core/openweb/src/ow_engine-arm64.o
-    OBJ_ALL  := $(filter-out ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o,$(SRC_C:.c=.o)) \
+    OBJ_ALL  := $(filter-out kernel/kprintf.o ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o,$(SRC_C:.c=.o)) \
                 $(SRC_CXX:.cpp=.o) $(SRC_ASM:.S=.o) \
                 $(KPRINTF_OBJ) $(JENGINE_OBJ) $(OW_ENGINE_OBJ)
 endif
