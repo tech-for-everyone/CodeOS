@@ -11,7 +11,7 @@ Before running `make`, you must configure your desired architecture and profile.
 Use the `codeos` CLI tool to set your environment:
 ```sh
 # Build the default desktop x86_64 image
-./codeos build
+./codeos doctor
 
-# Build the minimal ARM64 image
-CODEOS_ARCH=arm64 ./codeos build --profile minimal
+# Build the x86_64 Image
+CODEOS_ARCH=x86_64 ./codeos build --profile desktop

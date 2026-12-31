@@ -49,8 +49,6 @@ Follow these steps to take a source file and turn it into a deployable package:
 
 ---
 
-_This file links to:_
+This file links to:
 
-- CODEOS_ROADMAP_AND_CORE.md
-- CODEOS_PACKAGING_INSTALLATION.md
 - [Building](BUILDING.md)
