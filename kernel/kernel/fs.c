@@ -659,6 +659,7 @@ int fs_path_mkdir(const char *path) {
     if (ext2_mounted()) {
         ext2_dirent_t ent;
         if (ext2_find(abs, &ent) == 0 && ent.valid) return -1;
+        if (vol_make_parents(abs) < 0) return -1;
         if (ext2_mkdir(abs) < 0) return -1;
         return 0;
     }
