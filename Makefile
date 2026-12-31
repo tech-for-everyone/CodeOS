@@ -34,7 +34,7 @@ NETBEAM_KEYSTORE     ?=
 NETBEAM_KEY_ALIAS    ?= netbeam
 NETBEAM_KEY_PASSWORD ?=
 
-.PHONY: all check pmm-check jengine-check codec-check codec-fuzz-check kernel iso codeos-1.0.iso clean run run-iso help
+.PHONY: all check pmm-check jengine-check codec-check codec-fuzz-check kernel iso codeos-1.0.iso clean run run-iso run-riscv64 riscv64 help
 .PHONY: offline-ide offline-ide-package
 .PHONY: ncvm ncvm-build ncvm-run
 .PHONY: netbeam-check netbeam-pkg
@@ -625,6 +625,17 @@ run: kernel
 
 run-iso: iso
 	$(MAKE) -C kernel run-iso
+
+# Build the full CodeOS x86_64 ISO, then boot the RISC-V kernel in QEMU (SDL display).
+# Useful for "compile full CodeOS" workflows where RISC-V QEMU boot is the target.
+run-riscv64: riscv64
+
+riscv64:
+	@printf "$(CYAN)$(BOLD)==> Building full CodeOS (x86_64 ISO) + RISC-V kernel...$(RESET)\n"
+	$(MAKE) -j$(JOBS) kernel iso
+	$(MAKE) -C kernel ARCH=riscv64 all -j$(JOBS)
+	@printf "$(GREEN)Booting RISC-V kernel with qemu-system-riscv64 (SDL)...$(RESET)\n"
+	CODEOS_DISPLAY=$${CODEOS_DISPLAY:-sdl} bash ./run.sh -a riscv64 -s
 
 # ── ncvm ──────────────────────────────────────────────────────────────
 # ncvm/ is CodeOS's own QEMU fork (host-side VM backend + runner). The

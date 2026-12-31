@@ -39,7 +39,31 @@ export ARM64_UI
 PLATFORM ?= virt
 export PLATFORM
 
-ifeq ($(ARCH),arm64)
+ifeq ($(ARCH),riscv64)
+    QEMU = qemu-system-riscv64
+    QEMU_MEM = -m 512M
+    CC = clang --target=riscv64-unknown-elf
+    CXX = clang++ --target=riscv64-unknown-elf
+    LD := $(shell if command -v ld.lld >/dev/null 2>&1; then echo ld.lld; else echo "riscv64-linux-gnu-ld"; fi)
+    AS = clang --target=riscv64-unknown-elf
+    OBJCOPY := $(shell if command -v llvm-objcopy >/dev/null 2>&1; then echo llvm-objcopy; else echo objcopy; fi)
+    CFLAGS = -ffreestanding -march=rv64imac -mabi=lp64 -mcmodel=medany -mno-relax -fno-stack-protector -fno-PIC -nostdlib -nostartfiles -nodefaultlibs -Wall -Wextra -O2 -g -MMD -MP -I. -I./kernel -I./drivers -I../include -Iarch/riscv64 $(CODEOS_DEFINES)
+    CXXFLAGS = $(CFLAGS) -std=gnu++20 -fno-exceptions -fno-rtti -fno-use-cxa-atexit
+    LDFLAGS = -nostdlib -z max-page-size=0x1000
+    USER_CFLAGS =
+    USER_LDFLAGS =
+    USER_ELF =
+    SRC_C = arch/riscv64/serial.c             arch/riscv64/rtc.c             arch/riscv64/fb.c             arch/riscv64/fw_cfg.c             arch/riscv64/display.c             arch/riscv64/pci.c             arch/riscv64/input.c             arch/riscv64/handlers.c             arch/riscv64/string.c             arch/riscv64/codeos_main.c             arch/riscv64/codeos_ui.c \
+            kernel/kprintf.c
+    SRC_CXX =
+    SRC_ASM = $(wildcard arch/riscv64/*.S)
+    TARGET = codeos-1-kernel-riscv64.bin
+    LDSCRIPT = linker.riscv64.ld
+    EMBED_OBJ =
+    STAGE1_TARGET =
+    FLAT_BIN = $(TARGET:.bin=.flat.bin)
+    KPRINTF_OBJ = kernel/kprintf-$(ARCH).o
+else ifeq ($(ARCH),arm64)
     QEMU = qemu-system-aarch64
     QEMU_MEM = -m 512M
     QEMU_NET = -netdev user,id=net0 -device virtio-net-pci,netdev=net0
@@ -103,7 +127,8 @@ ifeq ($(ARCH),arm64)
             arch/arm64/mailbox.c \
             arch/arm64/rpi.c \
             arch/arm64/platform.c \
-            $(ARM64_MAIN)
+            $(ARM64_MAIN) \
+            kernel/kprintf.c
     SRC_CXX =
     ifeq ($(PLATFORM),rpi)
         SRC_ASM = $(filter-out arch/arm64/boot.S,$(wildcard arch/arm64/*.S)) $(RPI_BOOT_OBJ)
@@ -114,6 +139,7 @@ ifeq ($(ARCH),arm64)
     EMBED_OBJ =
     STAGE1_TARGET =
     FLAT_BIN = $(TARGET:.bin=.flat.bin)
+    KPRINTF_OBJ = kernel/kprintf-$(ARCH).o
 else
     QEMU = qemu-system-x86_64
     KVM ?= -accel kvm
@@ -313,11 +339,17 @@ endif
 # BSD-socket or hosted-libc dependency.  The static archives are produced by
 # the freestanding OpenSSL build (see pkgs/core/openssl/README); when they are
 # present we enable the OpenSSL https_get path and link libcrypto/libssl.
+# RISC-V uses the built-in TLS/minimal path until OpenSSL is cross-built.
 OPENSSL_LIBDIR ?= ../pkgs/core/openssl/lib
 OPENSSL_LIBS := $(wildcard $(OPENSSL_LIBDIR)/libcrypto.a $(OPENSSL_LIBDIR)/libssl.a)
 ifneq ($(strip $(OPENSSL_LIBS)),)
-    OPENSSL_CFLAGS = -DHTTPS_USE_OPENSSL=1 -DMBEDTLS_NO_UDBL_DIVISION
-    OPENSSL_LDLIBS = $(OPENSSL_LIBS)
+    ifeq ($(ARCH),riscv64)
+        OPENSSL_CFLAGS =
+        OPENSSL_LDLIBS =
+    else
+        OPENSSL_CFLAGS = -DHTTPS_USE_OPENSSL=1 -DMBEDTLS_NO_UDBL_DIVISION
+        OPENSSL_LDLIBS = $(OPENSSL_LIBS)
+    endif
 else
     OPENSSL_CFLAGS =
     OPENSSL_LDLIBS =
@@ -389,9 +421,11 @@ BAS_ELF = $(addprefix userspace/,$(BAS_PROGS))
 # C ABI with reduced behaviour and still boots.  The aarch64 nightly rustup
 # install works as-is: no x86_64 toolchain path and no x86 target features are
 # baked into the aarch64 recipe.  USE_RUST=1/0 overrides detection.
-RUST_ALL_TARGETS = x86_64-unknown-none aarch64-unknown-none
+RUST_ALL_TARGETS = x86_64-unknown-none aarch64-unknown-none riscv64gc-unknown-none-elf
 ifeq ($(ARCH),arm64)
 RUST_TARGET ?= aarch64-unknown-none
+else ifeq ($(ARCH),riscv64)
+RUST_TARGET ?= riscv64gc-unknown-none-elf
 else
 RUST_TARGET ?= x86_64-unknown-none
 endif
@@ -502,11 +536,32 @@ $(QT6_PANELS_STAMP): $(QT6_PANELS_SRC)
 $(QT6_OBJS):
 	$(MAKE) -C $(QT6_PANELS_DIR)
 
+ifeq ($(ARCH),riscv64)
+OBJ_ALL = $(SRC_C:.c=.o) $(SRC_CXX:.cpp=.o) $(SRC_ASM:.S=.o)
+else
 OBJ_ALL = $(SRC_C:.c=.o) $(SRC_CXX:.cpp=.o) $(SRC_ASM:.S=.o) kernel/initramfs_files.o
+endif
 
 # Auto-dependency files (rebuilt automatically by GCC -MMD -MP)
 DEPFILES = $(OBJ_ALL:.o=.d)
 -include $(DEPFILES)
+
+# ── RISC-V overrides: use per-arch shared object names to avoid cross-arch pollution ──
+ifeq ($(ARCH),riscv64)
+    USER_ELF :=
+    QT6_OBJS :=
+    QT6_LIBS :=
+    QT6_PANELS_STAMP :=
+    OPENSSL_LIBS :=
+    OPENSSL_LDLIBS :=
+    OPENSSL_CFLAGS :=
+    KPRINTF_OBJ = kernel/kprintf-riscv64.o
+    JENGINE_OBJ = ../src/jengine-riscv64.o
+    OW_ENGINE_OBJ = ../pkgs/core/openweb/src/ow_engine-riscv64.o
+    OBJ_ALL  := $(filter-out ../src/jengine.o ../pkgs/core/openweb/src/ow_engine.o,$(SRC_C:.c=.o)) \
+                $(SRC_CXX:.cpp=.o) $(SRC_ASM:.S=.o) \
+                $(KPRINTF_OBJ) $(JENGINE_OBJ) $(OW_ENGINE_OBJ)
+endif
 
 # ── ARM64 overrides: nullify x86_64-only build dependencies ──
 ifeq ($(ARCH),arm64)

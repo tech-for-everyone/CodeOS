@@ -1,0 +1,10 @@
+{
+  "name": "xoratest",
+  "version": "1.0.0",
+  "description": "Test CodeOS app for .xora packaging documentation",
+  "license": "MIT",
+  "type": "binary",
+  "category": "System",
+  "install_path": "/bin/xoratest",
+  "source": "src/"
+}

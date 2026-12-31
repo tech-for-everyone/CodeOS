@@ -254,3 +254,6 @@ The 2880x1800 panel and the SM8250's peripherals are not described anywhere in
 the kernel. Adding them starts with a DTB profile plus real panel/clock/GIC
 drivers (items (1)-(3) above), not with changing the 1024x600 ramfb constants.
 The Pi mailbox framebuffer path is deliberately separate from that work.
+
+# --TECH4EVERY
+# -CREATOR OF CODEOS/ZIRCON

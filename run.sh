@@ -1,7 +1,7 @@
 #!/bin/bash
 # CodeOS QEMU launch script.
 #
-# Asks which architecture to build and boot (x86_64 or arm64) unless one is
+# Asks which architecture to build and boot (x86_64, arm64, or riscv64) unless one is
 # given with -a or CODEOS_ARCH.  x86_64 builds the Limine ISO and boots the
 # full desktop; arm64 builds the CodeOS ARM64 QEMU `virt` kernel and boots it
 # with ramfb + virtio input devices.  `-z` selects the Zircon mobile demo.
@@ -60,8 +60,8 @@ usage() {
     echo "prompt asks whether to build x86_64 or arm64."
     echo ""
     echo "Options:"
-    echo "  -a ARCH     x86_64|arm64 (aarch64 accepted; skips the prompt)"
-    echo "  -m MEM      Memory (default: 12G for x86_64, 512M for arm64)"
+    echo "  -a ARCH     x86_64|arm64|riscv64 (aarch64/riscv accepted; skips the prompt)"
+    echo "  -m MEM      Memory (default: 12G for x86_64, 512M for arm64/riscv64)"
     echo "  -c CPUS     CPU cores (default: 4)"
     echo "  -s          Skip the rebuild, boot the existing image"
     echo "  -n          No display (serial only)"
@@ -71,6 +71,7 @@ usage() {
     echo "Environment:"
     echo "  CODEOS_ARCH    Same as -a, used when stdin is not a terminal"
     echo "  CODEOS_ACCEL   auto (default), kvm or tcg"
+    echo "  CODEOS_DISPLAY QEMU display backend for riscv64/arm64 GUI (default: sdl)"
     echo "  CODEOS_NETWORK 1 (default) enables user-mode networking, 0 disables it"
     echo "  CODEOS_HTTP_PORT / CODEOS_SSH_PORT  Host ports forwarded to guest 80/22 (default 7070/2222)"
     echo "  CODEOS_USB     1 (default) adds USB tablet/keyboard, 0 disables them"
@@ -97,6 +98,7 @@ normalize_arch() {
     case "$1" in
         x86_64|x86-64|amd64|x64|x86) echo "x86_64" ;;
         arm64|aarch64|arm)           echo "arm64" ;;
+        riscv64|riscv|rv64)          echo "riscv64" ;;
         *)                           echo "" ;;
     esac
 }
@@ -104,12 +106,13 @@ normalize_arch() {
 ask_arch() {
     echo ""
     echo "Which CodeOS architecture should be built and booted?"
-    echo "  1) x86_64  - full kernel, Limine ISO, desktop + userspace"
-    echo "  2) arm64   - CodeOS ARM64 kernel, serial + ramfb shell (use -z for Zircon demo)"
+    echo "  1) x86_64   - full kernel, Limine ISO, desktop + userspace"
+    echo "  2) arm64    - CodeOS ARM64 kernel, serial + ramfb shell (use -z for Zircon demo)"
+    echo "  3) riscv64  - CodeOS RISC-V kernel, QEMU virt, serial + ramfb shell"
     echo ""
     local reply
     while true; do
-        printf "Choice [1/2]: "
+        printf "Choice [1/2/3]: "
         if ! IFS= read -r reply; then
             echo
             info "No input available; defaulting to x86_64"
@@ -119,9 +122,10 @@ ask_arch() {
         case "$reply" in
             1|"")     ARCH="x86_64"; break ;;
             2)        ARCH="arm64"; break ;;
-            x86_64|aarch64|arm64)
+            3)        ARCH="riscv64"; break ;;
+            x86_64|aarch64|arm64|riscv64|riscv)
                       ARCH="$(normalize_arch "$reply")"; break ;;
-            *)        echo "Please enter 1 or 2 (or x86_64 / arm64)." ;;
+            *)        echo "Please enter 1, 2, or 3 (or x86_64 / arm64 / riscv64)." ;;
         esac
     done
     echo ""
@@ -139,11 +143,14 @@ else
 fi
 
 if [ -z "$ARCH" ]; then
-    error "Unknown architecture '${ARCH_OPT:-${CODEOS_ARCH:-}}' — use x86_64 or arm64"
+    error "Unknown architecture '${ARCH_OPT:-${CODEOS_ARCH:-}}' — use x86_64, arm64, or riscv64"
     exit 1
 fi
-if [ "$ARCH" != "arm64" ] && [ "$ARM64_UI" = "zircon" ]; then
+if [ "$ARCH" = "x86_64" ] && [ "$ARM64_UI" = "zircon" ]; then
     info "-z only affects the arm64 image; ignoring it for x86_64"
+fi
+if [ "$ARCH" = "riscv64" ] && [ "$ARM64_UI" = "zircon" ]; then
+    info "-z only affects the arm64 image; ignoring it for riscv64"
 fi
 
 case "$ARM64_UI" in
@@ -155,7 +162,11 @@ if [ "$ARM64_UI" = "zircon" ]; then
 fi
 
 if [ -z "$MEM" ]; then
-    if [ "$ARCH" = "arm64" ]; then MEM="512M"; else MEM="12G"; fi
+    case "$ARCH" in
+        arm64) MEM="512M" ;;
+        riscv64) MEM="512M" ;;
+        *) MEM="12G" ;;
+    esac
 fi
 
 step "Target architecture: $ARCH (memory $MEM, $CPUS CPUs)"
@@ -174,6 +185,17 @@ if [ "$ARCH" = "arm64" ]; then
             exit 1
         fi
         info "Using existing ARM64 kernel: $ARM_KERNEL"
+    fi
+elif [ "$ARCH" = "riscv64" ]; then
+    if [ "$SKIP_BUILD" -eq 0 ]; then
+        step "Building RISC-V kernel (ARCH=riscv64)..."
+        make -C "${SRC}/kernel" ARCH=riscv64 all -j"$JOBS"
+    else
+        if [ ! -f "${SRC}/kernel/codeos-1-kernel-riscv64.bin" ]; then
+            error "RISC-V kernel not found: ${SRC}/kernel/codeos-1-kernel-riscv64.bin (run without -s to build it)"
+            exit 1
+        fi
+        info "Using existing RISC-V kernel: ${SRC}/kernel/codeos-1-kernel-riscv64.bin"
     fi
 else
     if [ "$SKIP_BUILD" -eq 0 ]; then
@@ -223,6 +245,34 @@ if [ "$ARCH" = "arm64" ]; then
 
     if [ "$NO_DISPLAY" -eq 1 ]; then
         QEMU_ARGS+=(-display none)
+    else
+        DISPLAY_BACKEND="${CODEOS_DISPLAY:-sdl}"
+        QEMU_ARGS+=(-display "$DISPLAY_BACKEND")
+    fi
+elif [ "$ARCH" = "riscv64" ]; then
+    if ! command -v qemu-system-riscv64 &>/dev/null; then
+        error "qemu-system-riscv64 not found in PATH"
+        exit 1
+    fi
+    QEMU="qemu-system-riscv64"
+    DISPLAY_BACKEND="${CODEOS_DISPLAY:-sdl}"
+    QEMU_ARGS=(
+        -machine virt
+        -m "$MEM"
+        -smp "$CPUS"
+        -serial stdio
+        -bios default
+        -global virtio-mmio.force-legacy=false
+        -device ramfb
+        -device virtio-keyboard-device
+        -device virtio-tablet-device
+        -kernel "${SRC}/kernel/codeos-1-kernel-riscv64.bin"
+    )
+    if [ "$NO_DISPLAY" -eq 1 ]; then
+        QEMU_ARGS+=(-display none)
+    else
+        # SDL gives the best display quality/compositing on KDE.
+        QEMU_ARGS+=(-display "$DISPLAY_BACKEND")
     fi
 else
     if ! command -v qemu-system-x86_64 &>/dev/null; then

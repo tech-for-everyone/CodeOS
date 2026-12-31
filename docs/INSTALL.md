@@ -219,3 +219,6 @@ sudo wipefs -a /dev/sdX
 
 If you installed to a USB stick, reformat it with FAT32/exFAT and reuse it.
 Always confirm the device name before running destructive commands.
+
+# --TECH4EVERY
+# -CREATOR OF CODEOS/ZIRCON

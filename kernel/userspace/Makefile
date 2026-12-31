@@ -70,7 +70,8 @@ PROGRAMS = init shell csh $(if $(ZC_PRESENT),zircapp) zircon-notify zircon-clock
            offline-ide \
            android-launcher android-clock android-calculator \
            android-settings android-dialer android-music android-browser \
-           android-camera android-calendar android-keyboard
+           android-camera android-calendar android-keyboard \
+           xoratest
 
 all: $(PROGRAMS)
 
@@ -178,7 +179,7 @@ bas_progs:
 CORE_PROGS = init shell zircon-notify zircon-clock zircon-info \
              code-music audio-demo linux-runner syscall_test crosvm-launcher ncvm android-apps \
              wineserver wine-runner run-as dnslookup leveltest netbeam chromium-launcher \
-             offline-ide
+             offline-ide xoratest
 # Programs that also need android lib
 ANDROID_PROGS = apk-parser android-container android-launcher \
                 android-clock android-calculator android-settings \

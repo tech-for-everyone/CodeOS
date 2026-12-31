@@ -8,7 +8,7 @@ works — not a bajillion distros, one approachable system.
 **Internal Codename:** Andromeda
 ## Features
 
-- **One CodeOS, two architecture targets** — the full `x86_64` kernel (Limine /
+**One CodeOS, two architecture targets** — the full `x86_64` kernel (Limine /
   Multiboot2 boot, desktop, userspace, ext2, network) and the staged `arm64`
   port (QEMU `virt` and Raspberry Pi `kernel8.img` with Zero 2 W, Pi 3/4/5 DTB
   profiles). Both report the same release identity from the root `version` file
