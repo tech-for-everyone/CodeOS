@@ -3,10 +3,8 @@
 A from-scratch hobby operating system with its own kernel, desktop GUI, package
 layout, and **ZircApp** app toolkit. Built for people who want to see how an OS
 works — not a bajillion distros, one approachable system.
-**Latest(Unstable)** 1.6-t
-**Version:** 1.5.0
-
-**Internal Codename:** Andromeda
+**Latest(Unstable)** 1.6-t **Codename**: Cosmos
+**Version:** 1.5.0 **Codename**: Andromeda
 ## Features
 
 **One CodeOS, two architecture targets** — the full `x86_64` kernel (Limine /
