@@ -3,7 +3,7 @@
 A from-scratch hobby operating system with its own kernel, desktop GUI, package
 layout, and **ZircApp** app toolkit. Built for people who want to see how an OS
 works — not a bajillion distros, one approachable system.
-
+**Latest(Unstable)** 1.6-t
 **Version:** 1.5.0
 
 **Internal Codename:** Andromeda
