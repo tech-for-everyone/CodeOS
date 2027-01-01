@@ -1,6 +1,6 @@
 # Installing CodeOS on a Real PC
 
-> **Read this first.** CodeOS is a hobby OS in active development. The x86_64
+> **Read this first.** CodeOS is a expiremental OS OS in active development. The x86_64
 > build can be written to a USB stick or a real disk. The ARM64 build is a
 > **QEMU `virt`-only** kernel with hardcoded device addresses; it is not an
 > installer for phones or ARM single-board computers. Do not attempt to flash

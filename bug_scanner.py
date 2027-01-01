@@ -34,6 +34,7 @@ CONTEXT_HEAVY_PREFIXES = (
     "include/",
     "libc/",
     "qt6/",
+    ""
 )
 
 
