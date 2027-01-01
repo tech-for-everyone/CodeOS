@@ -10,13 +10,13 @@
  * from both C and C++ and does not alter the arm64 kernel_main() ABI.
  */
 #ifndef CODEOS_VERSION
-#define CODEOS_VERSION "1.5.0"
+#define CODEOS_VERSION "1.6.0-t"
 #endif
 #ifndef CODEOS_BUILD
-#define CODEOS_BUILD "2"
+#define CODEOS_BUILD "1"
 #endif
 #ifndef CODEOS_CODENAME
-#define CODEOS_CODENAME "Andromeda"
+#define CODEOS_CODENAME "Cosmos"
 #endif
 #ifndef CODEOS_ARCH
 #define CODEOS_ARCH "x86_64"
@@ -29,7 +29,7 @@
 /* Legacy compatibility macros consumed by the x86_64 boot banner, uname(),
  * bootsplash and syscall info.  Kept as macros so both architectures report
  * the same release identity. */
-#define KERNEL_NAME     "codeos-it"
+#define KERNEL_NAME     "tacos-kernel"
 #define KERNEL_VERSION  CODEOS_CODENAME
 #define KERNEL_ARCH     CODEOS_ARCH
 #define KERNEL_OS       CODEOS_NAME
